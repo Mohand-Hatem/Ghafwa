@@ -7,7 +7,8 @@ import (
 )
 
 type Config struct {
-	Port string
+	Port        string
+	DatabaseURL string
 }
 
 // Load reads settings from the environment. A local .env file is optional
@@ -17,6 +18,8 @@ func Load() Config {
 
 	return Config{
 		Port: getEnv("PORT", "8080"),
+		// No default on purpose: a password must never live in the code.
+		DatabaseURL: os.Getenv("DATABASE_URL"),
 	}
 }
 

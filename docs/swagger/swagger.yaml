@@ -1,0 +1,182 @@
+basePath: /
+definitions:
+  catalog.Category:
+    properties:
+      id:
+        type: integer
+      image_url:
+        type: string
+      name:
+        type: string
+      slug:
+        type: string
+    type: object
+  catalog.JSONMap:
+    additionalProperties: {}
+    type: object
+  catalog.Product:
+    properties:
+      category_id:
+        type: integer
+      description:
+        type: string
+      id:
+        type: integer
+      images:
+        items:
+          $ref: '#/definitions/catalog.ProductImage'
+        type: array
+      name:
+        type: string
+      specs:
+        $ref: '#/definitions/catalog.JSONMap'
+      variants:
+        items:
+          $ref: '#/definitions/catalog.ProductVariant'
+        type: array
+    type: object
+  catalog.ProductImage:
+    properties:
+      alt_text:
+        type: string
+      id:
+        type: integer
+      url:
+        type: string
+      variant_id:
+        type: integer
+    type: object
+  catalog.ProductVariant:
+    properties:
+      id:
+        type: integer
+      options:
+        $ref: '#/definitions/catalog.JSONMap'
+      price_in_piasters:
+        type: integer
+      sku:
+        type: string
+      stock_quantity:
+        type: integer
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: Backend API for Ghafwa, an online store for mattresses and bedding.
+  title: Ghafwa API
+  version: "0.1"
+paths:
+  /api/v1/categories:
+    get:
+      description: Returns every product category, ordered by id.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/catalog.Category'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List categories
+      tags:
+      - catalog
+  /api/v1/products:
+    get:
+      description: Returns active products with their variants and images. Use category_id
+        to keep only one category.
+      parameters:
+      - description: Only products of this category
+        in: query
+        name: category_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/catalog.Product'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List products
+      tags:
+      - catalog
+  /api/v1/products/{id}:
+    get:
+      description: Returns an active product with its variants and images.
+      parameters:
+      - description: Product id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/catalog.Product'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get one product
+      tags:
+      - catalog
+  /health:
+    get:
+      description: Returns 200 when the app and the database are reachable, 503 when
+        the database is down.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Health check
+      tags:
+      - system
+swagger: "2.0"
