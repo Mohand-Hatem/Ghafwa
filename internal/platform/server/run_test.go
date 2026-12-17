@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -27,7 +27,7 @@ func TestRun_ShutdownWaitsForInFlightRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	runResult := make(chan error, 1)
-	go func() { runResult <- run(ctx, listener, router) }()
+	go func() { runResult <- Run(ctx, listener, router) }()
 
 	responseStatus := make(chan int, 1)
 	go func() {

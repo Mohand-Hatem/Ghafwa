@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 
 const shutdownTimeout = 10 * time.Second
 
-// run serves requests until ctx is cancelled, then shuts down gracefully:
+// Run serves requests until ctx is cancelled, then shuts down gracefully:
 // it stops accepting new connections and waits for in-flight requests to finish.
-func run(ctx context.Context, listener net.Listener, handler http.Handler) error {
+func Run(ctx context.Context, listener net.Listener, handler http.Handler) error {
 	server := &http.Server{Handler: handler}
 
 	serverErrors := make(chan error, 1)
