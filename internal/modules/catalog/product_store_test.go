@@ -54,13 +54,13 @@ func TestStore_ListProducts_LoadsVariantsAndImages(t *testing.T) {
 	createImage(t, db, comfort.ID, nil, "https://example.com/second.jpg", 1)
 	createImage(t, db, comfort.ID, nil, "https://example.com/first.jpg", 0)
 
-	products, err := newStore(db).ListProducts(context.Background(), nil)
+	products, total, err := newStore(db).ListProducts(context.Background(), ProductFilter{Limit: 20})
 	if err != nil {
 		t.Fatalf("ListProducts: %v", err)
 	}
 
-	if len(products) != 1 {
-		t.Fatalf("got %d products, want 1", len(products))
+	if len(products) != 1 || total != 1 {
+		t.Fatalf("got %d products and total %d, want 1 and 1", len(products), total)
 	}
 	product := products[0]
 	if product.Specs["firmness"] != "medium" {
@@ -90,28 +90,28 @@ func TestStore_ListProducts_FiltersByCategory(t *testing.T) {
 	createProduct(t, db, pillows.ID, "Ghafwa Cloud Pillow", true, nil)
 	store := newStore(db)
 
-	pillowProducts, err := store.ListProducts(context.Background(), &pillows.ID)
+	pillowProducts, pillowTotal, err := store.ListProducts(context.Background(), ProductFilter{CategoryID: &pillows.ID, Limit: 20})
 	if err != nil {
 		t.Fatalf("ListProducts: %v", err)
 	}
-	if len(pillowProducts) != 1 || pillowProducts[0].Name != "Ghafwa Cloud Pillow" {
-		t.Errorf("got %+v, want only the pillow", pillowProducts)
+	if len(pillowProducts) != 1 || pillowProducts[0].Name != "Ghafwa Cloud Pillow" || pillowTotal != 1 {
+		t.Errorf("got %+v with total %d, want only the pillow", pillowProducts, pillowTotal)
 	}
 
-	emptyCategory, err := store.ListProducts(context.Background(), &sheets.ID)
+	emptyCategory, emptyTotal, err := store.ListProducts(context.Background(), ProductFilter{CategoryID: &sheets.ID, Limit: 20})
 	if err != nil {
 		t.Fatalf("ListProducts: %v", err)
 	}
-	if emptyCategory == nil || len(emptyCategory) != 0 {
-		t.Errorf("got %#v, want an empty non-nil slice", emptyCategory)
+	if emptyCategory == nil || len(emptyCategory) != 0 || emptyTotal != 0 {
+		t.Errorf("got %#v with total %d, want an empty non-nil slice and total 0", emptyCategory, emptyTotal)
 	}
 
-	all, err := store.ListProducts(context.Background(), nil)
+	all, allTotal, err := store.ListProducts(context.Background(), ProductFilter{Limit: 20})
 	if err != nil {
 		t.Fatalf("ListProducts: %v", err)
 	}
-	if len(all) != 2 {
-		t.Errorf("got %d products without a filter, want 2", len(all))
+	if len(all) != 2 || allTotal != 2 {
+		t.Errorf("got %d products and total %d without a filter, want 2 and 2", len(all), allTotal)
 	}
 }
 
@@ -133,13 +133,16 @@ func TestStore_ListProducts_HidesInactiveItems(t *testing.T) {
 	createProduct(t, db, sheets.ID, "Discontinued Sheet", false, nil,
 		activeVariant("SHT-OLD", JSONMap{"size": "100x200"}, 50000, 3))
 
-	products, err := newStore(db).ListProducts(context.Background(), nil)
+	products, total, err := newStore(db).ListProducts(context.Background(), ProductFilter{Limit: 20})
 	if err != nil {
 		t.Fatalf("ListProducts: %v", err)
 	}
 
 	if len(products) != 1 || products[0].Name != "Ghafwa Cotton Sheet" {
 		t.Fatalf("an inactive product is visible: %+v", products)
+	}
+	if total != 1 {
+		t.Errorf("got total %d, want 1: inactive products must not be counted", total)
 	}
 	if len(products[0].Variants) != 1 || products[0].Variants[0].SKU != "SHT-COT-120-NAVY" {
 		t.Errorf("an inactive variant is visible: %+v", products[0].Variants)
@@ -176,4 +179,76 @@ func TestStore_GetProduct(t *testing.T) {
 			t.Errorf("%s: got error %v, want ErrNotFound", name, err)
 		}
 	}
+}
+
+func TestStore_ListProducts_Pages(t *testing.T) {
+	db := openTestDBForPages(t)
+	store := newStore(db)
+
+	testCases := []struct {
+		name       string
+		limit      int
+		offset     int
+		wantNames  []string
+		wantTotal  int
+		wantNonNil bool
+	}{
+		{"first page", 2, 0, []string{"Product 1", "Product 2"}, 5, true},
+		{"second page", 2, 2, []string{"Product 3", "Product 4"}, 5, true},
+		{"last page is shorter", 2, 4, []string{"Product 5"}, 5, true},
+		{"page after the end is empty, total stays", 2, 10, nil, 5, true},
+		{"one big page", 100, 0, []string{"Product 1", "Product 2", "Product 3", "Product 4", "Product 5"}, 5, true},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			products, total, err := store.ListProducts(context.Background(), ProductFilter{Limit: testCase.limit, Offset: testCase.offset})
+			if err != nil {
+				t.Fatalf("ListProducts: %v", err)
+			}
+			if total != testCase.wantTotal {
+				t.Errorf("got total %d, want %d", total, testCase.wantTotal)
+			}
+			if products == nil {
+				t.Fatal("got a nil slice, want a non-nil one so the JSON is [] and not null")
+			}
+			if len(products) != len(testCase.wantNames) {
+				t.Fatalf("got %d products, want %d", len(products), len(testCase.wantNames))
+			}
+			for i, name := range testCase.wantNames {
+				if products[i].Name != name {
+					t.Errorf("position %d: got %q, want %q", i, products[i].Name, name)
+				}
+			}
+		})
+	}
+}
+
+func TestStore_ListProducts_PagesRespectTheCategoryFilter(t *testing.T) {
+	db := testdb.Open(t)
+	mattresses := createCategory(t, db, "mattresses")
+	pillows := createCategory(t, db, "pillows")
+	for _, name := range []string{"Mattress 1", "Mattress 2", "Mattress 3"} {
+		createProduct(t, db, mattresses.ID, name, true, nil)
+	}
+	createProduct(t, db, pillows.ID, "Pillow 1", true, nil)
+
+	products, total, err := newStore(db).ListProducts(context.Background(), ProductFilter{CategoryID: &mattresses.ID, Limit: 2, Offset: 2})
+	if err != nil {
+		t.Fatalf("ListProducts: %v", err)
+	}
+	if total != 3 || len(products) != 1 || products[0].Name != "Mattress 3" {
+		t.Errorf("got %d products %+v with total %d, want only Mattress 3 and total 3", len(products), products, total)
+	}
+}
+
+// openTestDBForPages opens a clean database holding five active products named Product 1 to 5.
+func openTestDBForPages(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := testdb.Open(t)
+	category := createCategory(t, db, "mattresses")
+	for _, name := range []string{"Product 1", "Product 2", "Product 3", "Product 4", "Product 5"} {
+		createProduct(t, db, category.ID, name, true, nil)
+	}
+	return db
 }

@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"regexp"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ var ginParameter = regexp.MustCompile(`:([A-Za-z_]+)`)
 // without running `go generate ./...`, so the docs imported into Postman cannot go stale.
 func TestSwaggerDocsMatchTheRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := app.NewRouter(nil, fakePinger{})
+	router := app.NewRouter(nil, fakePinger{}, slog.New(slog.DiscardHandler))
 
 	var spec struct {
 		Paths map[string]map[string]json.RawMessage `json:"paths"`

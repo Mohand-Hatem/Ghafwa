@@ -3,6 +3,8 @@
 package app
 
 import (
+	"log/slog"
+
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -10,14 +12,24 @@ import (
 
 	_ "github.com/Mohand-Hatem/ghafwa/docs/swagger" // registers the generated API spec
 	"github.com/Mohand-Hatem/ghafwa/internal/modules/catalog"
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/httpx"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/server"
 )
+
+// newEngine creates the engine with the middleware every route goes through.
+// Order matters: the id exists before anything logs, and the access log
+// wraps Recovery so it still records the 500 that a panic turns into.
+func newEngine(logger *slog.Logger) *gin.Engine {
+	router := gin.New()
+	router.Use(httpx.RequestID(), httpx.AccessLog(logger), httpx.Recovery(logger))
+	return router
+}
 
 // NewRouter serves the health check at /health, the API docs at /swagger/index.html,
 // and every module under /api/v1.
 // To add a module, create it here and call its RegisterRoutes on the api group.
-func NewRouter(db *gorm.DB, pinger server.Pinger) *gin.Engine {
-	router := gin.Default()
+func NewRouter(db *gorm.DB, pinger server.Pinger, logger *slog.Logger) *gin.Engine {
+	router := newEngine(logger)
 
 	router.GET("/health", server.HealthHandler(pinger))
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
