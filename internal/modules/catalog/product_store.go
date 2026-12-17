@@ -11,19 +11,27 @@ import (
 // ErrNotFound means the requested row does not exist (or is not visible to customers).
 var ErrNotFound = errors.New("not found")
 
-// ListProducts returns the active products, optionally only those of one category.
-func (s *store) ListProducts(ctx context.Context, categoryID *int) ([]Product, error) {
-	// make (not a nil slice) so an empty result is encoded as [] and not null.
-	products := make([]Product, 0)
+// ListProducts returns one page of active products and the total number of matches.
+func (s *store) ListProducts(ctx context.Context, filter ProductFilter) ([]Product, int, error) {
+	query := s.db.WithContext(ctx).Model(&Product{}).Where("is_active = ?", true)
+	if filter.CategoryID != nil {
+		query = query.Where("category_id = ?", *filter.CategoryID)
+	}
 
-	query := s.db.WithContext(ctx).Where("is_active = ?", true)
-	if categoryID != nil {
-		query = query.Where("category_id = ?", *categoryID)
+	// GORM documents Session as the safe way to reuse one query twice (Count, then Find).
+	// The tests also pass without it, so this is a precaution, not a proven fix.
+	var total int64
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count products: %w", err)
 	}
-	if err := s.withRelations(query).Order("id").Find(&products).Error; err != nil {
-		return nil, fmt.Errorf("list products: %w", err)
+
+	// make (not a nil slice) so an empty page is encoded as [] and not null.
+	products := make([]Product, 0)
+	page := s.withRelations(query.Session(&gorm.Session{})).Order("id").Limit(filter.Limit).Offset(filter.Offset)
+	if err := page.Find(&products).Error; err != nil {
+		return nil, 0, fmt.Errorf("list products: %w", err)
 	}
-	return products, nil
+	return products, int(total), nil
 }
 
 // GetProduct returns one active product, or ErrNotFound.

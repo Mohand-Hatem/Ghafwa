@@ -13,6 +13,8 @@ internal/
     config/              Settings from environment variables and an optional .env file.
     database/            PostgreSQL connection pool (GORM) with a startup ping.
     server/              Graceful shutdown and the /health endpoint.
+    httpx/               Shared HTTP helpers: the common error response, input validation errors, and the middleware (request id, access log, panic recovery).
+    logging/             Builds the slog logger (JSON in production, text in development).
   modules/               Business modules, one package each.
     catalog/             Categories, products, variants, images.
 
@@ -38,6 +40,7 @@ Rules 2 and 3 are conventions, not compiler errors. They are checked in code rev
 
 `GET /api/v1/categories`
 
+0. Three middleware run first, in this order: `RequestID` (the id exists before anything logs), `AccessLog` (writes one line when the request ends, with the route pattern and never the query string), `Recovery` (turns a panic into the standard 500). `AccessLog` sits outside `Recovery` so it still records that 500.
 1. `app.NewRouter` routes the request to the catalog module.
 2. `categoryHandler` reads the request and calls `categoryLister` (an interface).
 3. `store` runs the query with GORM, passing the request context.

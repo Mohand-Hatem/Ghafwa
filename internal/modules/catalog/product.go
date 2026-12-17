@@ -17,6 +17,21 @@ type Product struct {
 	Images      []ProductImage   `json:"images"`
 }
 
+// ProductFilter says which products to read. A nil CategoryID means every category.
+type ProductFilter struct {
+	CategoryID *int
+	Limit      int
+	Offset     int
+}
+
+// ProductList is one page of products, with the total number of matches.
+type ProductList struct {
+	Items    []Product `json:"items"`
+	Page     int       `json:"page"`
+	PageSize int       `json:"page_size"`
+	Total    int       `json:"total"`
+}
+
 // ProductVariant is one thing a customer can buy, for example a 120x200 navy sheet.
 type ProductVariant struct {
 	ID              int       `json:"id"`

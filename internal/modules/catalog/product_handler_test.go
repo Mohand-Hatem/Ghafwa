@@ -10,20 +10,23 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/httpx"
 )
 
 // fakeProductReader is a stand-in for the store. It remembers how it was called.
 type fakeProductReader struct {
-	products      []Product
-	err           error
-	called        bool
-	gotCategoryID *int
+	products  []Product
+	total     int
+	err       error
+	called    bool
+	gotFilter ProductFilter
 }
 
-func (f *fakeProductReader) ListProducts(_ context.Context, categoryID *int) ([]Product, error) {
+func (f *fakeProductReader) ListProducts(_ context.Context, filter ProductFilter) ([]Product, int, error) {
 	f.called = true
-	f.gotCategoryID = categoryID
-	return f.products, f.err
+	f.gotFilter = filter
+	return f.products, f.total, f.err
 }
 
 func (f *fakeProductReader) GetProduct(_ context.Context, id int) (Product, error) {
@@ -64,46 +67,97 @@ func get(router *gin.Engine, path string) *httptest.ResponseRecorder {
 	return recorder
 }
 
-func TestListProducts_PassesTheCategoryFilterToTheStore(t *testing.T) {
+func decodeError(t *testing.T, recorder *httptest.ResponseRecorder) httpx.ErrorDetail {
+	t.Helper()
+	var body httpx.ErrorBody
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body is not the error shape: %v (%s)", err, recorder.Body.String())
+	}
+	return body.Error
+}
+
+func TestListProducts_TurnsTheQueryIntoAStoreFilter(t *testing.T) {
 	testCases := []struct {
-		name         string
-		path         string
-		wantCategory *int
+		name       string
+		path       string
+		wantFilter ProductFilter
 	}{
-		{"no filter", "/api/v1/products", nil},
-		{"category 1", "/api/v1/products?category_id=1", intPointer(1)},
-		{"category 7", "/api/v1/products?category_id=7", intPointer(7)},
+		{"defaults: first page of 20", "/api/v1/products", ProductFilter{Limit: 20, Offset: 0}},
+		{"category filter", "/api/v1/products?category_id=7", ProductFilter{CategoryID: intPointer(7), Limit: 20, Offset: 0}},
+		{"third page of 10", "/api/v1/products?page=3&page_size=10", ProductFilter{Limit: 10, Offset: 20}},
+		{"largest page size", "/api/v1/products?page_size=100", ProductFilter{Limit: 100, Offset: 0}},
 	}
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			reader := &fakeProductReader{products: []Product{comfortMattress()}}
+			reader := &fakeProductReader{products: []Product{comfortMattress()}, total: 1}
 
 			recorder := get(newProductTestRouter(reader), testCase.path)
 
 			if recorder.Code != http.StatusOK {
 				t.Fatalf("got status %d, want %d", recorder.Code, http.StatusOK)
 			}
-			switch {
-			case testCase.wantCategory == nil && reader.gotCategoryID != nil:
-				t.Errorf("store got category %d, want no filter", *reader.gotCategoryID)
-			case testCase.wantCategory != nil && (reader.gotCategoryID == nil || *reader.gotCategoryID != *testCase.wantCategory):
-				t.Errorf("store got category %v, want %d", reader.gotCategoryID, *testCase.wantCategory)
+			got := reader.gotFilter
+			sameCategory := (got.CategoryID == nil) == (testCase.wantFilter.CategoryID == nil) &&
+				(got.CategoryID == nil || *got.CategoryID == *testCase.wantFilter.CategoryID)
+			if !sameCategory || got.Limit != testCase.wantFilter.Limit || got.Offset != testCase.wantFilter.Offset {
+				t.Errorf("store got %+v, want %+v", got, testCase.wantFilter)
 			}
 		})
 	}
 }
 
-func TestListProducts_InvalidCategoryIDIsRejectedBeforeTheStore(t *testing.T) {
-	reader := &fakeProductReader{}
+func TestListProducts_ResponseHasThePageAndTheTotal(t *testing.T) {
+	reader := &fakeProductReader{products: []Product{comfortMattress()}, total: 41}
 
-	recorder := get(newProductTestRouter(reader), "/api/v1/products?category_id=abc")
+	recorder := get(newProductTestRouter(reader), "/api/v1/products?page=2&page_size=5")
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Errorf("got status %d, want %d", recorder.Code, http.StatusBadRequest)
+	var list ProductList
+	if err := json.Unmarshal(recorder.Body.Bytes(), &list); err != nil {
+		t.Fatalf("response is not valid JSON: %v", err)
 	}
-	if reader.called {
-		t.Error("the store must not be called with an invalid category id")
+	if list.Page != 2 || list.PageSize != 5 || list.Total != 41 || len(list.Items) != 1 {
+		t.Errorf("unexpected list: page=%d page_size=%d total=%d items=%d", list.Page, list.PageSize, list.Total, len(list.Items))
+	}
+}
+
+func TestListProducts_RejectsBadInputBeforeTheStore(t *testing.T) {
+	testCases := []struct {
+		name      string
+		query     string
+		wantCode  string
+		wantField string // empty when the error does not name a field
+	}{
+		{"page zero", "page=0", httpx.CodeValidation, "page"},
+		{"negative page", "page=-1", httpx.CodeValidation, "page"},
+		{"page too large", "page=100001", httpx.CodeValidation, "page"},
+		{"page size zero", "page_size=0", httpx.CodeValidation, "page_size"},
+		{"page size over the limit", "page_size=101", httpx.CodeValidation, "page_size"},
+		{"category zero", "category_id=0", httpx.CodeValidation, "category_id"},
+		{"category is not a number", "category_id=abc", httpx.CodeBadRequest, ""},
+		{"page is not a number", "page=abc", httpx.CodeBadRequest, ""},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			reader := &fakeProductReader{}
+
+			recorder := get(newProductTestRouter(reader), "/api/v1/products?"+testCase.query)
+
+			if recorder.Code != http.StatusBadRequest {
+				t.Fatalf("got status %d, want %d", recorder.Code, http.StatusBadRequest)
+			}
+			if reader.called {
+				t.Error("the store must not be called with invalid input")
+			}
+			detail := decodeError(t, recorder)
+			if detail.Code != testCase.wantCode {
+				t.Errorf("got code %q, want %q", detail.Code, testCase.wantCode)
+			}
+			if testCase.wantField != "" && (len(detail.Fields) != 1 || detail.Fields[0].Field != testCase.wantField) {
+				t.Errorf("got fields %+v, want exactly the field %q", detail.Fields, testCase.wantField)
+			}
+		})
 	}
 }
 
@@ -129,10 +183,11 @@ func TestGetProductByID_StatusCodes(t *testing.T) {
 		name       string
 		path       string
 		wantStatus int
+		wantCode   string // error code in the body, empty for a success
 	}{
-		{"existing product", "/api/v1/products/1", http.StatusOK},
-		{"product not found", "/api/v1/products/99", http.StatusNotFound},
-		{"invalid product id", "/api/v1/products/abc", http.StatusBadRequest},
+		{"existing product", "/api/v1/products/1", http.StatusOK, ""},
+		{"product not found", "/api/v1/products/99", http.StatusNotFound, httpx.CodeNotFound},
+		{"invalid product id", "/api/v1/products/abc", http.StatusBadRequest, httpx.CodeBadRequest},
 	}
 
 	for _, testCase := range testCases {
@@ -143,6 +198,9 @@ func TestGetProductByID_StatusCodes(t *testing.T) {
 
 			if recorder.Code != testCase.wantStatus {
 				t.Errorf("GET %s: got status %d, want %d", testCase.path, recorder.Code, testCase.wantStatus)
+			}
+			if testCase.wantCode != "" && decodeError(t, recorder).Code != testCase.wantCode {
+				t.Errorf("got body %s, want error code %q", recorder.Body.String(), testCase.wantCode)
 			}
 		})
 	}

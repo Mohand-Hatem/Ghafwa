@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/httpx"
 )
 
 // categoryLister is the only thing the handler needs from the data layer.
@@ -32,12 +34,12 @@ func (h *categoryHandler) registerRoutes(router *gin.RouterGroup) {
 // @Tags        catalog
 // @Produce     json
 // @Success     200 {array}  Category
-// @Failure     500 {object} map[string]string
+// @Failure     500 {object} httpx.ErrorBody
 // @Router      /api/v1/categories [get]
 func (h *categoryHandler) ListCategories(c *gin.Context) {
 	categories, err := h.lister.ListCategories(c.Request.Context())
 	if err != nil {
-		internalError(c, err)
+		httpx.Internal(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, categories)

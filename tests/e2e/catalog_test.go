@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/Mohand-Hatem/ghafwa/internal/app"
 	"github.com/Mohand-Hatem/ghafwa/internal/modules/catalog"
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/httpx"
 	"github.com/Mohand-Hatem/ghafwa/tests/testdb"
 )
 
@@ -41,7 +43,7 @@ func TestCatalogBrowsingFlow(t *testing.T) {
 		t.Fatalf("get database handle: %v", err)
 	}
 	gin.SetMode(gin.TestMode)
-	router := app.NewRouter(db, sqlDB)
+	router := app.NewRouter(db, sqlDB, slog.New(slog.DiscardHandler))
 
 	// The shop already has data: a mattress with two sizes, and a product that was discontinued.
 	mattresses := catalog.Category{Name: "Mattresses", Slug: "mattresses"}
@@ -88,17 +90,48 @@ func TestCatalogBrowsingFlow(t *testing.T) {
 
 	t.Run("a category lists only its active products", func(t *testing.T) {
 		recorder := get(t, router, "/api/v1/products?category_id="+strconv.Itoa(mattresses.ID))
-		var products []catalog.Product
-		decode(t, recorder, &products)
-		if len(products) != 1 || products[0].Name != "Ghafwa Comfort" {
-			t.Errorf("got %+v, want only Ghafwa Comfort (the discontinued product must be hidden)", products)
+		var list catalog.ProductList
+		decode(t, recorder, &list)
+		if len(list.Items) != 1 || list.Items[0].Name != "Ghafwa Comfort" || list.Total != 1 {
+			t.Errorf("got %+v, want only Ghafwa Comfort and total 1 (the discontinued product must be hidden)", list)
+		}
+		if list.Page != 1 || list.PageSize != 20 {
+			t.Errorf("got page %d and page_size %d, want the defaults 1 and 20", list.Page, list.PageSize)
 		}
 	})
 
-	t.Run("a category without products gives an empty list", func(t *testing.T) {
+	t.Run("a category without products gives an empty page", func(t *testing.T) {
 		recorder := get(t, router, "/api/v1/products?category_id="+strconv.Itoa(pillows.ID))
-		if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != "[]" {
-			t.Errorf("got %d %s, want 200 []", recorder.Code, recorder.Body.String())
+		if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"items":[]`) || !strings.Contains(recorder.Body.String(), `"total":0`) {
+			t.Errorf("got %d %s, want 200 with items [] and total 0", recorder.Code, recorder.Body.String())
+		}
+	})
+
+	t.Run("pages split the list and keep the total", func(t *testing.T) {
+		// Two active products in total: Ghafwa Comfort and a second one created here.
+		extra := catalog.Product{CategoryID: mattresses.ID, Name: "Ghafwa Premium", IsActive: true}
+		if err := db.Create(&extra).Error; err != nil {
+			t.Fatalf("insert product: %v", err)
+		}
+		defer db.Delete(&extra)
+
+		first := get(t, router, "/api/v1/products?page=1&page_size=1")
+		second := get(t, router, "/api/v1/products?page=2&page_size=1")
+		beyond := get(t, router, "/api/v1/products?page=3&page_size=1")
+
+		var firstList, secondList, beyondList catalog.ProductList
+		decode(t, first, &firstList)
+		decode(t, second, &secondList)
+		decode(t, beyond, &beyondList)
+
+		if len(firstList.Items) != 1 || len(secondList.Items) != 1 || firstList.Items[0].ID == secondList.Items[0].ID {
+			t.Errorf("pages 1 and 2 must each hold a different product: %+v %+v", firstList.Items, secondList.Items)
+		}
+		if firstList.Total != 2 || secondList.Total != 2 || beyondList.Total != 2 {
+			t.Errorf("the total must stay 2 on every page, got %d %d %d", firstList.Total, secondList.Total, beyondList.Total)
+		}
+		if len(beyondList.Items) != 0 {
+			t.Errorf("page 3 must be empty, got %+v", beyondList.Items)
 		}
 	})
 
@@ -130,10 +163,20 @@ func TestCatalogBrowsingFlow(t *testing.T) {
 	})
 
 	t.Run("bad input is rejected", func(t *testing.T) {
-		for _, path := range []string{"/api/v1/products/abc", "/api/v1/products?category_id=abc"} {
+		for _, path := range []string{"/api/v1/products/abc", "/api/v1/products?category_id=abc", "/api/v1/products?page=0"} {
 			if recorder := get(t, router, path); recorder.Code != http.StatusBadRequest {
 				t.Errorf("GET %s: got %d, want %d", path, recorder.Code, http.StatusBadRequest)
 			}
+		}
+	})
+
+	t.Run("a too large page size says which field is wrong", func(t *testing.T) {
+		recorder := get(t, router, "/api/v1/products?page_size=1000")
+		var body httpx.ErrorBody
+		decode(t, recorder, &body)
+		if recorder.Code != http.StatusBadRequest || body.Error.Code != httpx.CodeValidation ||
+			len(body.Error.Fields) != 1 || body.Error.Fields[0].Field != "page_size" {
+			t.Errorf("got %d %s, want 400 validation_failed naming page_size", recorder.Code, recorder.Body.String())
 		}
 	})
 }
