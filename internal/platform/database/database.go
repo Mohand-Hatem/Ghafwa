@@ -4,29 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
-
-// newLogger sends GORM's logs through the application's slog logger.
-// Only errors and slow queries are logged. A missing row is not an error, and
-// ParameterizedQueries keeps the values out of the SQL text (they can be personal data).
-func newLogger() gormlogger.Interface {
-	return gormlogger.New(
-		slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
-		gormlogger.Config{
-			SlowThreshold:             200 * time.Millisecond,
-			LogLevel:                  gormlogger.Warn,
-			IgnoreRecordNotFoundError: true,
-			ParameterizedQueries:      true,
-			Colorful:                  false,
-		},
-	)
-}
 
 // Connect opens a connection pool to PostgreSQL and verifies it with a ping.
 // It fails fast, so the app never starts with a broken database.

@@ -14,7 +14,7 @@ internal/
     database/            PostgreSQL connection pool (GORM) with a startup ping.
     server/              Graceful shutdown and the /health endpoint.
     httpx/               Shared HTTP helpers: the common error response, input validation errors, and the middleware (request id, access log, panic recovery).
-    logging/             Builds the slog logger (JSON in production, text in development).
+    logging/             Builds the slog logger (JSON in production, text in development) and adds the request id to log lines.
   modules/               Business modules, one package each.
     catalog/             Categories, products, variants, images.
 
@@ -32,7 +32,7 @@ docs/                    Requirements, architecture, decisions.
 1. A module exposes only `New(...)` and `RegisterRoutes(...)`. Everything else is unexported.
 2. A module owns its tables. No other module queries them; it asks the owner through an interface.
 3. Dependencies point one way: `cmd` -> `app` -> `modules` -> `platform`. `platform` never imports a module, and modules never import `app`.
-4. A module is a single Go package. A `service` layer is added only when a module has real business rules to hold, not before.
+4. A module is a single Go package. A `service` layer is added only when a module has a business rule, logic across several stores, or a transaction ([ADR 0002](adr/0002-service-layer-when-needed.md)). The catalog has none yet.
 
 Rules 2 and 3 are conventions, not compiler errors. They are checked in code review and with `go list` (see "Checking the boundaries").
 
@@ -41,6 +41,7 @@ Rules 2 and 3 are conventions, not compiler errors. They are checked in code rev
 `GET /api/v1/categories`
 
 0. Three middleware run first, in this order: `RequestID` (the id exists before anything logs), `AccessLog` (writes one line when the request ends, with the route pattern and never the query string), `Recovery` (turns a panic into the standard 500). `AccessLog` sits outside `Recovery` so it still records that 500.
+   `RequestID` also stores the id in the request `context.Context`. A slog handler (`logging.WithRequestID`) adds `request_id` to every line logged with that context, and the GORM logger (`database/logger.go`) passes the context to slog, so a failed or slow query carries the id of its request. Code that logs must use the `...Context` methods (`slog.ErrorContext(ctx, ...)`).
 1. `app.NewRouter` routes the request to the catalog module.
 2. `categoryHandler` reads the request and calls `categoryLister` (an interface).
 3. `store` runs the query with GORM, passing the request context.
@@ -92,7 +93,7 @@ This must print nothing.
 
 ## Known limitations
 
-- No authentication, orders, payments or pagination yet.
+- No authentication, orders or payments yet.
 - `-race` is not run in development (it needs cgo, which is not installed on the development machine).
-- The catalog is read-only: there are no endpoints to create or edit products yet, and no pagination, search or sorting.
+- The catalog is read-only: there are no endpoints to create or edit products yet, and no search or sorting. Products are paginated and can be filtered by category.
 - Image URLs are placeholders until image upload (Cloudinary) is added.

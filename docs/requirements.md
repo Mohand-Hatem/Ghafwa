@@ -99,8 +99,10 @@
 ### 7.3 مش محتاجينه
 Microservices وKafka وRabbitMQ وElasticsearch وGraphQL وCQRS وEvent sourcing وWebSockets وأكتر من داتابيز، وطبقة `service` أو `repository` فاضية قبل ما يبقى فيه قواعد أعمال، وكاش للمخزون.
 
-## 8. الوضع الحالي (نهاية Phase 4)
+## 8. الوضع الحالي (نهاية Phase 5)
 - شغّال: قراءة الأقسام والمنتجات (بمقاساتها وصورها) من PostgreSQL، وفلتر القسم، والـ pagination (`page` و`page_size` و`total`)، وفحص المدخلات، وشكل موحّد للأخطاء، و`request id` في كل رد، و`access log` و`recovery` من الـ panic، وlogs بصيغة JSON للإنتاج، و`/health`، وتوثيق Swagger.
+- الـ `request id` بيتحط كمان في الـ `ctx`، فأي log من GORM (query فاشلة أو بطيئة) بيحمل نفس الـ id. أي كود بيسجّل لازم يستخدم `slog.ErrorContext(ctx, ...)` وأخواتها.
+- قرار الـ `service`: بنضيفه بس لما يبقى فيه قاعدة بيزنس أو `transaction` ([ADR 0002](adr/0002-service-layer-when-needed.md)). أول واحد في Phase 6.
 - لسه: إضافة وتعديل المنتجات، البحث، المستخدمين، الـ Cart، الطلبات، الدفع، الشحن.
 - للإنتاج: `LOG_FORMAT=json` و`GIN_MODE=release`.
 

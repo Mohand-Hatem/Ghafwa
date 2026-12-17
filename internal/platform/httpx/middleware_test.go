@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/logging"
 )
 
 // jsonLogger returns a logger that writes JSON lines into the buffer.
@@ -97,6 +99,20 @@ func TestRequestID(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestRequestID_IsInTheRequestContext(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(RequestID())
+	router.GET("/", func(c *gin.Context) { c.String(http.StatusOK, logging.RequestIDFrom(c.Request.Context())) })
+
+	recorder := serve(router, http.MethodGet, "/", nil)
+
+	id := recorder.Header().Get(RequestIDHeader)
+	if id == "" || recorder.Body.String() != id {
+		t.Errorf("the context holds %q, the response header has %q", recorder.Body.String(), id)
+	}
 }
 
 func TestAccessLog(t *testing.T) {
