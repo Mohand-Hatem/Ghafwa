@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/logging"
 )
 
 // RequestIDHeader carries the request id, in the request and in the response.
@@ -30,6 +32,8 @@ func RequestID() gin.HandlerFunc {
 			id = newRequestID()
 		}
 		c.Set(requestIDKey, id)
+		// The same id in the request context reaches the store and GORM, so their logs carry it too.
+		c.Request = c.Request.WithContext(logging.ContextWithRequestID(c.Request.Context(), id))
 		c.Header(RequestIDHeader, id)
 		c.Next()
 	}

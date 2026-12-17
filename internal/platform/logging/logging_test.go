@@ -1,12 +1,55 @@
 package logging
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
 )
+
+func TestWithRequestID(t *testing.T) {
+	logLine := func(t *testing.T, log func(*slog.Logger)) string {
+		t.Helper()
+		var out bytes.Buffer
+		log(slog.New(WithRequestID(slog.NewJSONHandler(&out, nil))))
+		return out.String()
+	}
+
+	t.Run("adds the id found in the context", func(t *testing.T) {
+		ctx := ContextWithRequestID(context.Background(), "ab12")
+		out := logLine(t, func(l *slog.Logger) { l.InfoContext(ctx, "hello") })
+		if !strings.Contains(out, `"request_id":"ab12"`) {
+			t.Errorf("request_id missing: %s", out)
+		}
+	})
+
+	t.Run("adds nothing without an id", func(t *testing.T) {
+		out := logLine(t, func(l *slog.Logger) { l.InfoContext(context.Background(), "hello") })
+		if strings.Contains(out, "request_id") {
+			t.Errorf("unexpected request_id: %s", out)
+		}
+	})
+
+	t.Run("does not repeat an id logged by hand", func(t *testing.T) {
+		ctx := ContextWithRequestID(context.Background(), "ab12")
+		out := logLine(t, func(l *slog.Logger) { l.InfoContext(ctx, "hello", "request_id", "ab12") })
+		if n := strings.Count(out, "request_id"); n != 1 {
+			t.Errorf("request_id appears %d times: %s", n, out)
+		}
+	})
+
+	t.Run("still adds the id after logger.With", func(t *testing.T) {
+		ctx := ContextWithRequestID(context.Background(), "ab12")
+		out := logLine(t, func(l *slog.Logger) { l.With("module", "catalog").InfoContext(ctx, "hello") })
+		if !strings.Contains(out, `"request_id":"ab12"`) {
+			t.Errorf("request_id lost after With: %s", out)
+		}
+	})
+}
 
 // captureStdout runs fn and returns what it wrote to stdout.
 func captureStdout(t *testing.T, fn func()) string {

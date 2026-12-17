@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Mohand-Hatem/ghafwa/internal/app"
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/logging"
 	"github.com/Mohand-Hatem/ghafwa/tests/testdb"
 )
 
@@ -18,7 +20,7 @@ import (
 func useJSONLogsAsDefault(t *testing.T) (*slog.Logger, *bytes.Buffer) {
 	t.Helper()
 	var logs bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	logger := slog.New(logging.WithRequestID(slog.NewJSONHandler(&logs, nil)))
 	previous := slog.Default()
 	slog.SetDefault(logger)
 	t.Cleanup(func() { slog.SetDefault(previous) })
@@ -42,6 +44,21 @@ func TestDatabaseErrorsGoThroughSlogWithoutQueryValues(t *testing.T) {
 	}
 	if strings.Contains(output, "private@example.com") {
 		t.Errorf("a query value reached the logs:\n%s", output)
+	}
+}
+
+// The id given to the context at the edge of the app must show up on the GORM log line.
+func TestDatabaseErrorsCarryTheRequestID(t *testing.T) {
+	_, logs := useJSONLogsAsDefault(t)
+	db := testdb.Open(t)
+	ctx := logging.ContextWithRequestID(context.Background(), "req-42")
+
+	if err := db.WithContext(ctx).Exec("SELECT * FROM table_that_does_not_exist").Error; err == nil {
+		t.Fatal("the query was expected to fail")
+	}
+
+	if !strings.Contains(logs.String(), `"request_id":"req-42"`) {
+		t.Errorf("the GORM log line has no request_id:\n%s", logs.String())
 	}
 }
 
