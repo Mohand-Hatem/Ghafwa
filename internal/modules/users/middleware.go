@@ -46,3 +46,8 @@ func (m *Module) RequireRole(roles ...Role) gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// CurrentUserID returns the user that RequireAuth let in.
+func CurrentUserID(c *gin.Context) int {
+	return c.GetInt(userIDKey)
+}

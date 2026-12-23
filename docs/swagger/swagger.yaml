@@ -1,5 +1,47 @@
 basePath: /
 definitions:
+  cart.Cart:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/cart.Line'
+        type: array
+      total_in_piasters:
+        type: integer
+    type: object
+  cart.Line:
+    properties:
+      available:
+        description: Available is false when the variant is hidden or has less stock
+          than asked.
+        type: boolean
+      line_total_in_piasters:
+        type: integer
+      name_ar:
+        type: string
+      name_en:
+        type: string
+      options:
+        additionalProperties: {}
+        type: object
+      price_in_piasters:
+        type: integer
+      product_id:
+        type: integer
+      quantity:
+        type: integer
+      sku:
+        type: string
+      variant_id:
+        type: integer
+    type: object
+  cart.setQuantityRequest:
+    properties:
+      quantity:
+        type: integer
+    required:
+    - quantity
+    type: object
   catalog.Category:
     properties:
       id:
@@ -959,6 +1001,122 @@ paths:
       summary: Create a customer account
       tags:
       - auth
+  /api/v1/cart:
+    delete:
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Empty my cart
+      tags:
+      - cart
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/cart.Cart'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Show my cart
+      tags:
+      - cart
+  /api/v1/cart/items/{variant_id}:
+    delete:
+      parameters:
+      - description: Variant id
+        in: path
+        name: variant_id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Remove a variant from my cart
+      tags:
+      - cart
+    put:
+      consumes:
+      - application/json
+      description: Adds the variant when it is not in the cart yet. The quantity replaces
+        the old one, it is not added to it.
+      parameters:
+      - description: Variant id
+        in: path
+        name: variant_id
+        required: true
+        type: integer
+      - description: Quantity, 1 to 10
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/cart.setQuantityRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/cart.Cart'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Set the quantity of a variant in my cart
+      tags:
+      - cart
   /api/v1/categories:
     get:
       description: Returns every product category, ordered by id.

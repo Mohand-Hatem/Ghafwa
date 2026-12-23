@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	_ "github.com/Mohand-Hatem/ghafwa/docs/swagger" // registers the generated API spec
+	"github.com/Mohand-Hatem/ghafwa/internal/modules/cart"
 	"github.com/Mohand-Hatem/ghafwa/internal/modules/catalog"
 	"github.com/Mohand-Hatem/ghafwa/internal/modules/users"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/httpx"
@@ -49,6 +50,9 @@ func NewRouter(db *gorm.DB, pinger server.Pinger, logger *slog.Logger, auth user
 	shop := catalog.New(db, images)
 	shop.RegisterRoutes(api)
 	accounts.RegisterRoutes(api)
+
+	shoppingCart := cart.New(db, cartCatalog{shop}, users.CurrentUserID)
+	shoppingCart.RegisterRoutes(api.Group("/cart", accounts.RequireAuth()))
 
 	// The guards are chosen here, so modules do not import each other.
 	shop.RegisterAdminRoutes(api.Group("/admin", accounts.RequireAuth(), accounts.RequireRole(users.RoleAdmin)))

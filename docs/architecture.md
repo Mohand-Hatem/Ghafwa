@@ -20,6 +20,7 @@ internal/
     logging/             Builds the slog logger (JSON in production, text in development) and adds the request id to log lines.
   modules/               Business modules, one package each.
     catalog/             Categories, products, variants, images.
+    cart/                What each user intends to buy.
     users/               Accounts, sign in, tokens, and the middleware that protects routes.
 
 tests/
@@ -33,7 +34,7 @@ docs/                    Requirements, architecture, decisions.
 
 ## Rules
 
-1. A module exposes `New(...)` and `RegisterRoutes(...)`. Everything else is unexported, except what other parts need to protect their routes: `users` also exposes `RequireAuth`, `RequireRole` and the roles, and `CreateAdmin` for the `cmd/createadmin` command. `catalog` also exposes `RegisterAdminRoutes` and `RegisterStaffRoutes` (admin and assistant), and `app` puts the guards on the groups it passes in. `app` hands those middlewares to the module that needs them, so modules do not import each other.
+1. A module exposes `New(...)` and `RegisterRoutes(...)`. Everything else is unexported, except what other parts need to protect their routes: `users` also exposes `RequireAuth`, `RequireRole` and the roles, `CurrentUserID`, and `CreateAdmin` for the `cmd/createadmin` command. `catalog` also exposes `RegisterAdminRoutes` and `RegisterStaffRoutes` (admin and assistant), and `app` puts the guards on the groups it passes in. `app` hands those middlewares to the module that needs them, so modules do not import each other. `cart` needs variant data: it declares a `VariantFinder` interface, `catalog` exposes `Variants`, and a small adapter in `app/cart.go` joins them.
 2. A module owns its tables. No other module queries them; it asks the owner through an interface.
 3. Dependencies point one way: `cmd` -> `app` -> `modules` -> `platform`. `platform` never imports a module, and modules never import `app`.
 4. A module is a single Go package. A `service` layer is added only when a module has a business rule, logic across several stores, or a transaction ([ADR 0002](adr/0002-service-layer-when-needed.md)). The catalog has one for changes (`service.go`); its public reads still go straight to the store.
@@ -69,6 +70,7 @@ Rules 2 and 3 are conventions, not compiler errors. They are checked in code rev
 - Text shown to customers is stored in both languages (`_en` and `_ar` columns).
 - Search matches a generated `search_text` column with a `pg_trgm` index. The `normalize_search` SQL function makes Arabic spelling variants equal, for both the stored text and the search term.
 - Image files live in Cloudinary; the database holds their URL and public id. Without `CLOUDINARY_URL` the server runs and image upload answers `503`.
+- A cart stores only variant ids and quantities. It reserves no stock and keeps no price; a line that cannot be bought now is returned with `available: false`.
 - Admins change stock by a difference in one `UPDATE`, never by writing a total ([ADR 0004](adr/0004-catalog-data-model.md)).
 
 ## Testing
@@ -111,7 +113,7 @@ This must print nothing.
 
 ## Known limitations
 
-- No orders or payments yet.
+- No orders or payments yet, so the cart cannot be checked out.
 - No password reset or email verification (both need an email provider).
 - Expired and revoked refresh tokens are never deleted from the table.
 - Register answers `409` for a taken email, which tells a caller that the account exists.
