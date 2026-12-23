@@ -29,12 +29,23 @@ Unit tests stay next to the code on purpose: they use private types (`store`, `p
 
 Without `TEST_DATABASE_URL`, the database tests are skipped, not failed.
 
+## Redis tests
+
+The tests in `internal/platform/ratelimit` use a real Redis:
+
+```
+docker compose up -d      # start
+docker compose down       # stop
+```
+
+Set `TEST_REDIS_URL=redis://localhost:6379/1` in `.env`. Without it, or when Redis is not running, the test that needs Redis is skipped. The rate limit rules themselves are tested with a fake and need no Redis.
+
 ## Running
 
 ```
 go test ./...                       # everything
 go test ./tests/e2e/...             # end-to-end only
-go test -run TestStore ./internal/modules/catalog
+go test -run TestStore ./internal/modules/users
 go test -cover ./...                # with coverage
 ```
 

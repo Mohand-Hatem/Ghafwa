@@ -13,7 +13,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Mohand-Hatem/ghafwa/internal/app"
 	"github.com/Mohand-Hatem/ghafwa/internal/modules/catalog"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/httpx"
 	"github.com/Mohand-Hatem/ghafwa/tests/testdb"
@@ -43,7 +42,7 @@ func TestCatalogBrowsingFlow(t *testing.T) {
 		t.Fatalf("get database handle: %v", err)
 	}
 	gin.SetMode(gin.TestMode)
-	router := app.NewRouter(db, sqlDB, slog.New(slog.DiscardHandler))
+	router := newRouter(t, db, sqlDB, slog.New(slog.DiscardHandler))
 
 	// The shop already has data: a mattress with two sizes, and a product that was discontinued.
 	mattresses := catalog.Category{Name: "Mattresses", Slug: "mattresses"}

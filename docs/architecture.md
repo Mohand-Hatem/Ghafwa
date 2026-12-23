@@ -6,6 +6,7 @@ Ghafwa is a modular monolith: one Go application, deployed as one unit, split in
 
 ```
 cmd/api/main.go          Entry point. Loads config, connects to the database, starts the server.
+cmd/createadmin/         Creates an admin account from the server, since no endpoint can.
 
 internal/
   app/                   Builds the HTTP router and mounts every module under /api/v1.
@@ -14,9 +15,11 @@ internal/
     database/            PostgreSQL connection pool (GORM) with a startup ping.
     server/              Graceful shutdown and the /health endpoint.
     httpx/               Shared HTTP helpers: the common error response, input validation errors, and the middleware (request id, access log, panic recovery).
+    ratelimit/           Counts attempts in Redis.
     logging/             Builds the slog logger (JSON in production, text in development) and adds the request id to log lines.
   modules/               Business modules, one package each.
     catalog/             Categories, products, variants, images.
+    users/               Accounts, sign in, tokens, and the middleware that protects routes.
 
 tests/
   e2e/                   End-to-end API tests and the Swagger docs check.
@@ -29,7 +32,7 @@ docs/                    Requirements, architecture, decisions.
 
 ## Rules
 
-1. A module exposes only `New(...)` and `RegisterRoutes(...)`. Everything else is unexported.
+1. A module exposes `New(...)` and `RegisterRoutes(...)`. Everything else is unexported, except what other parts need to protect their routes: `users` also exposes `RequireAuth`, `RequireRole` and the roles, and `CreateAdmin` for the `cmd/createadmin` command. `app` hands those middlewares to the module that needs them, so modules do not import each other.
 2. A module owns its tables. No other module queries them; it asks the owner through an interface.
 3. Dependencies point one way: `cmd` -> `app` -> `modules` -> `platform`. `platform` never imports a module, and modules never import `app`.
 4. A module is a single Go package. A `service` layer is added only when a module has a business rule, logic across several stores, or a transaction ([ADR 0002](adr/0002-service-layer-when-needed.md)). The catalog has none yet.
@@ -47,9 +50,19 @@ Rules 2 and 3 are conventions, not compiler errors. They are checked in code rev
 3. `store` runs the query with GORM, passing the request context.
 4. The handler returns JSON. A store error is logged and the client gets a generic `500`.
 
+## Authentication
+
+- Register and login return a short-lived access token (JWT, HS256) in the body and set a refresh token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie limited to `/api/v1/auth`.
+- Protected routes read `Authorization: Bearer <access token>`. `RequireAuth` trusts the signed claims and does not query the database, so blocking an account takes effect when its access token expires. `/me` does read the database.
+- The browser never sends the header by itself, so routes that change data need no CSRF token. The cookie, which is sent automatically, is covered by `SameSite=Strict`.
+- The database stores only the SHA-256 of a refresh token. Each token works once; rotation revokes the old one and saves the new one in one transaction. Seeing a spent token again ends every session of that user.
+- Login gives the same answer, in about the same time, for an unknown email, a wrong password and a blocked account.
+- Login and register are rate limited in Redis. If Redis fails, requests go through and an error is logged: an outage of the limiter must not stop sign in.
+- No proxy is trusted for the client IP (`SetTrustedProxies(nil)`). Behind a real proxy its address must be listed, or every client looks like one IP.
+
 ## Data
 
-- PostgreSQL is the only datastore. Prices are integers in piasters.
+- PostgreSQL is the only datastore of record. Redis holds only rate limit counters, which may be lost. Prices are integers in piasters.
 - The schema changes only through numbered migrations. An applied migration is never edited; a new one is added.
 - Product specs and variant options are `JSONB`, validated in Go per category.
 
@@ -93,7 +106,10 @@ This must print nothing.
 
 ## Known limitations
 
-- No authentication, orders or payments yet.
+- No orders or payments yet.
+- No password reset or email verification (both need an email provider).
+- Expired and revoked refresh tokens are never deleted from the table.
+- Register answers `409` for a taken email, which tells a caller that the account exists.
 - `-race` is not run in development (it needs cgo, which is not installed on the development machine).
 - The catalog is read-only: there are no endpoints to create or edit products yet, and no search or sorting. Products are paginated and can be filtered by category.
 - Image URLs are placeholders until image upload (Cloudinary) is added.
