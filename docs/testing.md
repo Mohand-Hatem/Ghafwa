@@ -29,6 +29,10 @@ Unit tests stay next to the code on purpose: they use private types (`store`, `p
 
 Without `TEST_DATABASE_URL`, the database tests are skipped, not failed.
 
+The migrations create the `pg_trgm` extension. The owner of the database can do that.
+
+Image tests use a fake storage, so they never call Cloudinary.
+
 ## Redis tests
 
 The tests in `internal/platform/ratelimit` use a real Redis:

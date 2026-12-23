@@ -45,28 +45,28 @@ func TestCatalogBrowsingFlow(t *testing.T) {
 	router := newRouter(t, db, sqlDB, slog.New(slog.DiscardHandler))
 
 	// The shop already has data: a mattress with two sizes, and a product that was discontinued.
-	mattresses := catalog.Category{Name: "Mattresses", Slug: "mattresses"}
-	pillows := catalog.Category{Name: "Pillows", Slug: "pillows"}
+	mattresses := catalog.Category{NameEn: "Mattresses", NameAr: "Mattresses", Slug: "mattresses"}
+	pillows := catalog.Category{NameEn: "Pillows", NameAr: "Pillows", Slug: "pillows"}
 	for _, category := range []*catalog.Category{&mattresses, &pillows} {
 		if err := db.Create(category).Error; err != nil {
 			t.Fatalf("insert category: %v", err)
 		}
 	}
 	comfort := catalog.Product{
-		CategoryID: mattresses.ID, Name: "Ghafwa Comfort", IsActive: true,
+		CategoryID: mattresses.ID, NameEn: "Ghafwa Comfort", IsActive: true,
 		Specs: catalog.JSONMap{"type": "spring", "firmness": "medium"},
 		Variants: []catalog.ProductVariant{
 			{SKU: "MAT-COMF-120", Options: catalog.JSONMap{"size": "120x200"}, PriceInPiasters: 850000, StockQuantity: 5, IsActive: true},
 			{SKU: "MAT-COMF-160", Options: catalog.JSONMap{"size": "160x200"}, PriceInPiasters: 1150000, StockQuantity: 0, IsActive: true},
 		},
 	}
-	discontinued := catalog.Product{CategoryID: mattresses.ID, Name: "Old Mattress", IsActive: false}
+	discontinued := catalog.Product{CategoryID: mattresses.ID, NameEn: "Old Mattress", IsActive: false}
 	for _, product := range []*catalog.Product{&comfort, &discontinued} {
 		if err := db.Create(product).Error; err != nil {
 			t.Fatalf("insert product: %v", err)
 		}
 	}
-	image := catalog.ProductImage{ProductID: comfort.ID, URL: "https://example.com/comfort.jpg", AltText: "Ghafwa Comfort"}
+	image := catalog.ProductImage{ProductID: comfort.ID, URL: "https://example.com/comfort.jpg", AltTextEn: "Ghafwa Comfort"}
 	if err := db.Create(&image).Error; err != nil {
 		t.Fatalf("insert image: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestCatalogBrowsingFlow(t *testing.T) {
 		recorder := get(t, router, "/api/v1/products?category_id="+strconv.Itoa(mattresses.ID))
 		var list catalog.ProductList
 		decode(t, recorder, &list)
-		if len(list.Items) != 1 || list.Items[0].Name != "Ghafwa Comfort" || list.Total != 1 {
+		if len(list.Items) != 1 || list.Items[0].NameEn != "Ghafwa Comfort" || list.Total != 1 {
 			t.Errorf("got %+v, want only Ghafwa Comfort and total 1 (the discontinued product must be hidden)", list)
 		}
 		if list.Page != 1 || list.PageSize != 20 {
@@ -108,7 +108,7 @@ func TestCatalogBrowsingFlow(t *testing.T) {
 
 	t.Run("pages split the list and keep the total", func(t *testing.T) {
 		// Two active products in total: Ghafwa Comfort and a second one created here.
-		extra := catalog.Product{CategoryID: mattresses.ID, Name: "Ghafwa Premium", IsActive: true}
+		extra := catalog.Product{CategoryID: mattresses.ID, NameEn: "Ghafwa Premium", IsActive: true}
 		if err := db.Create(&extra).Error; err != nil {
 			t.Fatalf("insert product: %v", err)
 		}

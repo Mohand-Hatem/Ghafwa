@@ -12,7 +12,7 @@ import (
 
 func createCategory(t *testing.T, db *gorm.DB, slug string) Category {
 	t.Helper()
-	category := Category{Name: slug, Slug: slug}
+	category := Category{NameEn: slug, NameAr: slug, Slug: slug}
 	if err := db.Create(&category).Error; err != nil {
 		t.Fatalf("insert category: %v", err)
 	}
@@ -22,7 +22,7 @@ func createCategory(t *testing.T, db *gorm.DB, slug string) Category {
 // createProduct inserts a product together with its variants.
 func createProduct(t *testing.T, db *gorm.DB, categoryID int, name string, isActive bool, specs JSONMap, variants ...ProductVariant) Product {
 	t.Helper()
-	product := Product{CategoryID: categoryID, Name: name, IsActive: isActive, Specs: specs, Variants: variants}
+	product := Product{CategoryID: categoryID, NameEn: name, IsActive: isActive, Specs: specs, Variants: variants}
 	if err := db.Create(&product).Error; err != nil {
 		t.Fatalf("insert product: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestStore_ListProducts_FiltersByCategory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListProducts: %v", err)
 	}
-	if len(pillowProducts) != 1 || pillowProducts[0].Name != "Ghafwa Cloud Pillow" || pillowTotal != 1 {
+	if len(pillowProducts) != 1 || pillowProducts[0].NameEn != "Ghafwa Cloud Pillow" || pillowTotal != 1 {
 		t.Errorf("got %+v with total %d, want only the pillow", pillowProducts, pillowTotal)
 	}
 
@@ -138,7 +138,7 @@ func TestStore_ListProducts_HidesInactiveItems(t *testing.T) {
 		t.Fatalf("ListProducts: %v", err)
 	}
 
-	if len(products) != 1 || products[0].Name != "Ghafwa Cotton Sheet" {
+	if len(products) != 1 || products[0].NameEn != "Ghafwa Cotton Sheet" {
 		t.Fatalf("an inactive product is visible: %+v", products)
 	}
 	if total != 1 {
@@ -169,7 +169,7 @@ func TestStore_GetProduct(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetProduct: %v", err)
 	}
-	if found.Name != "Ghafwa Comfort" || len(found.Variants) != 1 {
+	if found.NameEn != "Ghafwa Comfort" || len(found.Variants) != 1 {
 		t.Errorf("unexpected product: %+v", found)
 	}
 
@@ -216,8 +216,8 @@ func TestStore_ListProducts_Pages(t *testing.T) {
 				t.Fatalf("got %d products, want %d", len(products), len(testCase.wantNames))
 			}
 			for i, name := range testCase.wantNames {
-				if products[i].Name != name {
-					t.Errorf("position %d: got %q, want %q", i, products[i].Name, name)
+				if products[i].NameEn != name {
+					t.Errorf("position %d: got %q, want %q", i, products[i].NameEn, name)
 				}
 			}
 		})
@@ -237,7 +237,7 @@ func TestStore_ListProducts_PagesRespectTheCategoryFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListProducts: %v", err)
 	}
-	if total != 3 || len(products) != 1 || products[0].Name != "Mattress 3" {
+	if total != 3 || len(products) != 1 || products[0].NameEn != "Mattress 3" {
 		t.Errorf("got %d products %+v with total %d, want only Mattress 3 and total 3", len(products), products, total)
 	}
 }

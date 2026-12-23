@@ -44,7 +44,7 @@ func (f *fakeProductReader) GetProduct(_ context.Context, id int) (Product, erro
 
 func comfortMattress() Product {
 	return Product{
-		ID: 1, CategoryID: 1, Name: "Ghafwa Comfort", IsActive: true,
+		ID: 1, CategoryID: 1, NameEn: "Ghafwa Comfort", IsActive: true,
 		Specs: JSONMap{"firmness": "medium"},
 		Variants: []ProductVariant{
 			{ID: 1, ProductID: 1, SKU: "MAT-COMF-120", Options: JSONMap{"size": "120x200"}, PriceInPiasters: 850000, StockQuantity: 5, IsActive: true},
@@ -215,7 +215,7 @@ func TestGetProductByID_ResponseShape(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &product); err != nil {
 		t.Fatalf("response is not valid JSON: %v", err)
 	}
-	if product.Name != "Ghafwa Comfort" || product.Specs["firmness"] != "medium" {
+	if product.NameEn != "Ghafwa Comfort" || product.Specs["firmness"] != "medium" {
 		t.Errorf("unexpected product: %+v", product)
 	}
 	if len(product.Variants) != 2 || product.Variants[0].Options["size"] != "120x200" {

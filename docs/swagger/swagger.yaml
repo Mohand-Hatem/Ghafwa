@@ -6,7 +6,9 @@ definitions:
         type: integer
       image_url:
         type: string
-      name:
+      name_ar:
+        type: string
+      name_en:
         type: string
       slug:
         type: string
@@ -18,7 +20,9 @@ definitions:
     properties:
       category_id:
         type: integer
-      description:
+      description_ar:
+        type: string
+      description_en:
         type: string
       id:
         type: integer
@@ -26,7 +30,9 @@ definitions:
         items:
           $ref: '#/definitions/catalog.ProductImage'
         type: array
-      name:
+      name_ar:
+        type: string
+      name_en:
         type: string
       specs:
         $ref: '#/definitions/catalog.JSONMap'
@@ -37,7 +43,9 @@ definitions:
     type: object
   catalog.ProductImage:
     properties:
-      alt_text:
+      alt_text_ar:
+        type: string
+      alt_text_en:
         type: string
       id:
         type: integer
@@ -71,6 +79,177 @@ definitions:
         type: string
       stock_quantity:
         type: integer
+    type: object
+  catalog.adminProduct:
+    properties:
+      category_id:
+        type: integer
+      description_ar:
+        type: string
+      description_en:
+        type: string
+      id:
+        type: integer
+      images:
+        items:
+          $ref: '#/definitions/catalog.ProductImage'
+        type: array
+      is_active:
+        type: boolean
+      name_ar:
+        type: string
+      name_en:
+        type: string
+      specs:
+        $ref: '#/definitions/catalog.JSONMap'
+      variants:
+        description: hides Product.Variants, to add is_active
+        items:
+          $ref: '#/definitions/catalog.adminVariant'
+        type: array
+    type: object
+  catalog.adminProductList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/catalog.adminProduct'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  catalog.adminVariant:
+    properties:
+      id:
+        type: integer
+      is_active:
+        type: boolean
+      options:
+        $ref: '#/definitions/catalog.JSONMap'
+      price_in_piasters:
+        type: integer
+      sku:
+        type: string
+      stock_quantity:
+        type: integer
+    type: object
+  catalog.createCategoryRequest:
+    properties:
+      image_url:
+        maxLength: 500
+        type: string
+      name_ar:
+        maxLength: 200
+        type: string
+      name_en:
+        maxLength: 200
+        type: string
+      slug:
+        maxLength: 100
+        type: string
+    required:
+    - name_ar
+    - name_en
+    - slug
+    type: object
+  catalog.createProductRequest:
+    properties:
+      category_id:
+        minimum: 1
+        type: integer
+      description_ar:
+        maxLength: 5000
+        type: string
+      description_en:
+        maxLength: 5000
+        type: string
+      name_ar:
+        maxLength: 200
+        type: string
+      name_en:
+        maxLength: 200
+        type: string
+      specs:
+        $ref: '#/definitions/catalog.JSONMap'
+    required:
+    - category_id
+    - name_ar
+    - name_en
+    type: object
+  catalog.createVariantRequest:
+    properties:
+      options:
+        $ref: '#/definitions/catalog.JSONMap'
+      price_in_piasters:
+        maximum: 10000000000
+        minimum: 1
+        type: integer
+      sku:
+        maxLength: 50
+        type: string
+      stock_quantity:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+    required:
+    - price_in_piasters
+    - sku
+    type: object
+  catalog.priceStockRequest:
+    properties:
+      price_in_piasters:
+        maximum: 10000000000
+        minimum: 1
+        type: integer
+      stock_change:
+        description: 'StockChange is added to the stock: 5 received, -2 damaged.'
+        maximum: 1000000
+        minimum: -1000000
+        type: integer
+    type: object
+  catalog.updateCategoryRequest:
+    properties:
+      image_url:
+        maxLength: 500
+        type: string
+      name_ar:
+        maxLength: 200
+        type: string
+      name_en:
+        maxLength: 200
+        type: string
+    type: object
+  catalog.updateProductRequest:
+    properties:
+      description_ar:
+        maxLength: 5000
+        type: string
+      description_en:
+        maxLength: 5000
+        type: string
+      is_active:
+        type: boolean
+      name_ar:
+        maxLength: 200
+        type: string
+      name_en:
+        maxLength: 200
+        type: string
+      specs:
+        $ref: '#/definitions/catalog.JSONMap'
+    type: object
+  catalog.updateVariantRequest:
+    properties:
+      is_active:
+        type: boolean
+      options:
+        $ref: '#/definitions/catalog.JSONMap'
+      sku:
+        maxLength: 50
+        type: string
     type: object
   httpx.ErrorBody:
     properties:
@@ -168,6 +347,506 @@ info:
   title: Ghafwa API
   version: "0.1"
 paths:
+  /api/v1/admin/categories:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Category
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.createCategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/catalog.Category'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Create a category (admin)
+      tags:
+      - admin
+  /api/v1/admin/categories/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Only the fields that are sent are changed. An empty image_url removes
+        the image. The slug cannot change.
+      parameters:
+      - description: Category id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.updateCategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/catalog.Category'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Change a category (admin)
+      tags:
+      - admin
+  /api/v1/admin/images/{id}:
+    delete:
+      parameters:
+      - description: Image id
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Delete a product image (admin)
+      tags:
+      - admin
+  /api/v1/admin/products:
+    get:
+      description: Also accepts q, size, min_price, max_price and sort, like GET /api/v1/products.
+      parameters:
+      - description: Only products of this category
+        in: query
+        minimum: 1
+        name: category_id
+        type: integer
+      - default: 1
+        description: Page number
+        in: query
+        maximum: 100000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 20
+        description: Products per page
+        in: query
+        maximum: 100
+        minimum: 1
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/catalog.adminProductList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: List all products, hidden ones included (admin, assistant)
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: The product is hidden until it has a variant and is_active is set
+        to true.
+      parameters:
+      - description: Product
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.createProductRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/catalog.adminProduct'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Create a product (admin)
+      tags:
+      - admin
+  /api/v1/admin/products/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Only the fields that are sent are changed. specs replaces all the
+        specs. The category cannot change.
+      parameters:
+      - description: Product id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.updateProductRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/catalog.adminProduct'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Change, show or hide a product (admin)
+      tags:
+      - admin
+  /api/v1/admin/products/{id}/images:
+    post:
+      consumes:
+      - multipart/form-data
+      description: JPEG, PNG or WebP, up to 5 MB.
+      parameters:
+      - description: Product id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The image
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: What the picture shows, in English
+        in: formData
+        name: alt_text_en
+        required: true
+        type: string
+      - description: What the picture shows, in Arabic
+        in: formData
+        name: alt_text_ar
+        required: true
+        type: string
+      - description: Only for this variant
+        in: formData
+        name: variant_id
+        type: integer
+      - description: Lower numbers come first
+        in: formData
+        name: sort_order
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/catalog.ProductImage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Upload a product image (admin)
+      tags:
+      - admin
+  /api/v1/admin/products/{id}/variants:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Product id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Variant
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.createVariantRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/catalog.adminVariant'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Add a variant to a product (admin)
+      tags:
+      - admin
+  /api/v1/admin/variants/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Only the fields that are sent are changed. Hiding the last active
+        variant also hides the product.
+      parameters:
+      - description: Variant id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.updateVariantRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/catalog.adminVariant'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Change, show or hide a variant (admin)
+      tags:
+      - admin
+  /api/v1/admin/variants/{id}/price-stock:
+    patch:
+      consumes:
+      - application/json
+      description: stock_change is added to the current stock and can be negative.
+        Sending the same request twice adds twice.
+      parameters:
+      - description: Variant id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: New price and stock difference
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.priceStockRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/catalog.adminVariant'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpx.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Change price and stock (admin, assistant)
+      tags:
+      - admin
   /api/v1/auth/login:
     post:
       consumes:
@@ -331,6 +1010,33 @@ paths:
         minimum: 1
         name: category_id
         type: integer
+      - description: Words to find, in Arabic or English
+        in: query
+        maxLength: 100
+        name: q
+        type: string
+      - description: Only products available in this size, like 160x200
+        in: query
+        name: size
+        type: string
+      - description: Lowest variant price in piasters
+        in: query
+        minimum: 0
+        name: min_price
+        type: integer
+      - description: Highest variant price in piasters
+        in: query
+        minimum: 0
+        name: max_price
+        type: integer
+      - description: Order of the results
+        enum:
+        - newest
+        - price_asc
+        - price_desc
+        in: query
+        name: sort
+        type: string
       - default: 1
         description: Page number
         in: query

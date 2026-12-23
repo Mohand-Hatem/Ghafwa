@@ -11,8 +11,8 @@ func TestStore_ListCategories(t *testing.T) {
 	db := testdb.Open(t)
 	imageURL := "https://example.com/pillows.jpg"
 	for _, category := range []Category{
-		{Name: "Mattresses", Slug: "mattresses"},
-		{Name: "Pillows", Slug: "pillows", ImageURL: &imageURL},
+		{NameEn: "Mattresses", NameAr: "Mattresses", Slug: "mattresses"},
+		{NameEn: "Pillows", NameAr: "Pillows", Slug: "pillows", ImageURL: &imageURL},
 	} {
 		if err := db.Create(&category).Error; err != nil {
 			t.Fatalf("insert category: %v", err)

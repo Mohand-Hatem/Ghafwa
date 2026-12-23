@@ -1,5 +1,5 @@
 // Package catalog is the product catalog module: categories, products, variants and images.
-// Other packages use only New and RegisterRoutes; everything else is private to the module.
+// Other packages use only New, RegisterRoutes, RegisterAdminRoutes and RegisterStaffRoutes; everything else is private to the module.
 package catalog
 
 import (
@@ -10,13 +10,16 @@ import (
 type Module struct {
 	categories *categoryHandler
 	products   *productHandler
+	admin      *adminHandler
 }
 
-func New(db *gorm.DB) *Module {
+// New takes where to keep image files; nil turns image upload off.
+func New(db *gorm.DB, images ImageStorage) *Module {
 	data := newStore(db)
 	return &Module{
 		categories: newCategoryHandler(data),
 		products:   newProductHandler(data),
+		admin:      &adminHandler{service: &service{store: data, images: images}},
 	}
 }
 
@@ -24,4 +27,16 @@ func New(db *gorm.DB) *Module {
 func (m *Module) RegisterRoutes(router *gin.RouterGroup) {
 	m.categories.registerRoutes(router)
 	m.products.registerRoutes(router)
+}
+
+// RegisterAdminRoutes mounts the endpoints that change the catalog.
+// The caller must put authentication and the role check on the group.
+func (m *Module) RegisterAdminRoutes(router *gin.RouterGroup) {
+	m.admin.registerRoutes(router)
+}
+
+// RegisterStaffRoutes mounts what an assistant may do too: see all products,
+// and change prices and stock. The caller guards the group.
+func (m *Module) RegisterStaffRoutes(router *gin.RouterGroup) {
+	m.admin.registerStaffRoutes(router)
 }

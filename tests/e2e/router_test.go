@@ -19,7 +19,7 @@ func newRouter(t *testing.T, db *gorm.DB, pinger server.Pinger, logger *slog.Log
 	t.Helper()
 	router, err := app.NewRouter(db, pinger, logger, users.Config{
 		JWTSecret: strings.Repeat("s", 32), AccessTTL: time.Minute, RefreshTTL: time.Hour,
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("build the router: %v", err)
 	}

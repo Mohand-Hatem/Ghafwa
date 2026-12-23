@@ -16,6 +16,7 @@ internal/
     server/              Graceful shutdown and the /health endpoint.
     httpx/               Shared HTTP helpers: the common error response, input validation errors, and the middleware (request id, access log, panic recovery).
     ratelimit/           Counts attempts in Redis.
+    cloudinary/          Uploads and deletes image files.
     logging/             Builds the slog logger (JSON in production, text in development) and adds the request id to log lines.
   modules/               Business modules, one package each.
     catalog/             Categories, products, variants, images.
@@ -32,10 +33,10 @@ docs/                    Requirements, architecture, decisions.
 
 ## Rules
 
-1. A module exposes `New(...)` and `RegisterRoutes(...)`. Everything else is unexported, except what other parts need to protect their routes: `users` also exposes `RequireAuth`, `RequireRole` and the roles, and `CreateAdmin` for the `cmd/createadmin` command. `app` hands those middlewares to the module that needs them, so modules do not import each other.
+1. A module exposes `New(...)` and `RegisterRoutes(...)`. Everything else is unexported, except what other parts need to protect their routes: `users` also exposes `RequireAuth`, `RequireRole` and the roles, and `CreateAdmin` for the `cmd/createadmin` command. `catalog` also exposes `RegisterAdminRoutes` and `RegisterStaffRoutes` (admin and assistant), and `app` puts the guards on the groups it passes in. `app` hands those middlewares to the module that needs them, so modules do not import each other.
 2. A module owns its tables. No other module queries them; it asks the owner through an interface.
 3. Dependencies point one way: `cmd` -> `app` -> `modules` -> `platform`. `platform` never imports a module, and modules never import `app`.
-4. A module is a single Go package. A `service` layer is added only when a module has a business rule, logic across several stores, or a transaction ([ADR 0002](adr/0002-service-layer-when-needed.md)). The catalog has none yet.
+4. A module is a single Go package. A `service` layer is added only when a module has a business rule, logic across several stores, or a transaction ([ADR 0002](adr/0002-service-layer-when-needed.md)). The catalog has one for changes (`service.go`); its public reads still go straight to the store.
 
 Rules 2 and 3 are conventions, not compiler errors. They are checked in code review and with `go list` (see "Checking the boundaries").
 
@@ -64,7 +65,11 @@ Rules 2 and 3 are conventions, not compiler errors. They are checked in code rev
 
 - PostgreSQL is the only datastore of record. Redis holds only rate limit counters, which may be lost. Prices are integers in piasters.
 - The schema changes only through numbered migrations. An applied migration is never edited; a new one is added.
-- Product specs and variant options are `JSONB`, validated in Go per category.
+- Product specs and variant options are `JSONB`, validated in Go per category (`catalog/attributes.go`).
+- Text shown to customers is stored in both languages (`_en` and `_ar` columns).
+- Search matches a generated `search_text` column with a `pg_trgm` index. The `normalize_search` SQL function makes Arabic spelling variants equal, for both the stored text and the search term.
+- Image files live in Cloudinary; the database holds their URL and public id. Without `CLOUDINARY_URL` the server runs and image upload answers `503`.
+- Admins change stock by a difference in one `UPDATE`, never by writing a total ([ADR 0004](adr/0004-catalog-data-model.md)).
 
 ## Testing
 
@@ -111,5 +116,9 @@ This must print nothing.
 - Expired and revoked refresh tokens are never deleted from the table.
 - Register answers `409` for a taken email, which tells a caller that the account exists.
 - `-race` is not run in development (it needs cgo, which is not installed on the development machine).
-- The catalog is read-only: there are no endpoints to create or edit products yet, and no search or sorting. Products are paginated and can be filtered by category.
-- Image URLs are placeholders until image upload (Cloudinary) is added.
+- Search has no typo tolerance, and its speed on a large catalog is not measured.
+- Sending the same stock change twice applies it twice.
+- No endpoint or command creates an assistant account.
+- An image's alt text and order cannot be edited; delete it and upload again.
+- Creating a duplicate answers correctly but also logs "query failed".
+- The HTTP server sets no read or write timeouts.

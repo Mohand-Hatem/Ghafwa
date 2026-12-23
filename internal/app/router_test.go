@@ -24,7 +24,7 @@ func testRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	router, err := NewRouter(nil, fakePinger{}, slog.New(slog.DiscardHandler), users.Config{
 		JWTSecret: strings.Repeat("s", 32), AccessTTL: time.Minute, RefreshTTL: time.Hour,
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

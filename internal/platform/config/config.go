@@ -21,6 +21,8 @@ type Config struct {
 	CookieSecure bool
 
 	RedisURL string // optional: without it sign in is not rate limited
+
+	CloudinaryURL string // optional: without it images cannot be uploaded
 }
 
 // Load reads settings from the environment. A local .env file is optional
@@ -39,8 +41,9 @@ func Load() Config {
 		AccessTTL:  getDuration("ACCESS_TTL", 30*time.Minute),
 		RefreshTTL: getDuration("REFRESH_TTL", 7*24*time.Hour),
 		// Anything but "false" keeps it on, so a typo cannot weaken production.
-		CookieSecure: os.Getenv("COOKIE_SECURE") != "false",
-		RedisURL:     os.Getenv("REDIS_URL"),
+		CookieSecure:  os.Getenv("COOKIE_SECURE") != "false",
+		RedisURL:      os.Getenv("REDIS_URL"),
+		CloudinaryURL: os.Getenv("CLOUDINARY_URL"),
 	}
 }
 
