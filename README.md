@@ -7,8 +7,9 @@
 | Done | Not built yet |
 |---|---|
 | Bilingual catalog (English and Arabic) with search, filters, sorting and pagination | Password reset, email verification |
-| Admin: manage categories, products, variants, stock, prices and images | Cart, orders, payments, shipping |
+| Admin: manage categories, products, variants, stock, prices and images | Orders, payments, shipping |
 | Accounts: register, sign in, refresh, sign out, roles, `/me` | CI, deployment |
+| Cart: add, change and remove items at current prices | |
 | Input validation, one error format, request ids, structured logs, rate limit on sign in | |
 | Swagger docs, unit and end-to-end tests | |
 
@@ -80,6 +81,10 @@ go run ./cmd/createadmin
 | `POST /api/v1/auth/refresh` | New access token, using the refresh cookie |
 | `POST /api/v1/auth/logout` | Sign out |
 | `GET /api/v1/me` | The signed-in user |
+| `GET /api/v1/cart` | My cart (needs sign in, like the three below) |
+| `PUT /api/v1/cart/items/{variant_id}` | Set a quantity from 1 to 10 |
+| `DELETE /api/v1/cart/items/{variant_id}` | Remove an item |
+| `DELETE /api/v1/cart` | Empty the cart |
 
 Admin routes need an access token. The last two columns say who may call each one.
 

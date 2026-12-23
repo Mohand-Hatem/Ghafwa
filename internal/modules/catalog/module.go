@@ -1,5 +1,5 @@
 // Package catalog is the product catalog module: categories, products, variants and images.
-// Other packages use only New, RegisterRoutes, RegisterAdminRoutes and RegisterStaffRoutes; everything else is private to the module.
+// Other packages use only New, RegisterRoutes, RegisterAdminRoutes, RegisterStaffRoutes and Variants; everything else is private to the module.
 package catalog
 
 import (
@@ -8,6 +8,7 @@ import (
 )
 
 type Module struct {
+	data       *store
 	categories *categoryHandler
 	products   *productHandler
 	admin      *adminHandler
@@ -17,6 +18,7 @@ type Module struct {
 func New(db *gorm.DB, images ImageStorage) *Module {
 	data := newStore(db)
 	return &Module{
+		data:       data,
 		categories: newCategoryHandler(data),
 		products:   newProductHandler(data),
 		admin:      &adminHandler{service: &service{store: data, images: images}},

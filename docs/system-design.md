@@ -47,10 +47,15 @@ flowchart TB
     router --> health["/health"]
     router --> catalog
     router --> users
+    router --> cart
 
     subgraph catalog["catalog module"]
         ch["public handlers"] --> cs["store"]
         ah["admin handler"] --> as["service"] --> cs
+    end
+
+    subgraph cart["cart module"]
+        kh["handler"] --> ks["service"] --> kst["store"]
     end
 
     subgraph users["users module"]
@@ -58,6 +63,8 @@ flowchart TB
     end
 
     cs --> pg[("PostgreSQL")]
+    kst --> pg
+    ks -->|variants, through an adapter in app| catalog
     ust --> pg
     health -->|ping| pg
     as --> cloud["Cloudinary"]
@@ -147,6 +154,34 @@ flowchart TB
     save -->|no| undo["delete the uploaded file"] --> fail["error"]
 ```
 
+## 7. Adding to the cart
+
+```mermaid
+sequenceDiagram
+    actor C as Client
+    participant H as cart handler
+    participant S as cart service
+    participant K as catalog
+    participant D as PostgreSQL
+
+    C->>H: PUT /cart/items/{variant_id} (quantity)
+    H->>S: setQuantity (user id from the token)
+    S->>K: Variants
+    K->>D: read the variant and its product
+    alt quantity not 1 to 10
+        H-->>C: 400
+    else hidden or unknown
+        H-->>C: 404
+    else not enough stock
+        H-->>C: 409
+    else
+        S->>D: insert, or replace the quantity
+        H-->>C: 200, the whole cart at current prices
+    end
+```
+
+The quantity is checked first, before the catalog is asked.
+
 ## Not designed yet
 
-Cart, orders, stock reservation, payments and their webhooks, background jobs (outbox), caching, and deployment. The intended approach is in section 7 of [requirements.md](requirements.md).
+Orders, stock reservation, payments and their webhooks, background jobs (outbox), caching, and deployment. The intended approach is in section 7 of [requirements.md](requirements.md).

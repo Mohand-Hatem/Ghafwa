@@ -11,6 +11,8 @@ erDiagram
     products ||--o{ product_images : "has"
     product_variants |o--o{ product_images : "may own"
     users ||--o{ refresh_tokens : "signs in with"
+    users ||--o{ cart_items : "has in cart"
+    product_variants ||--o{ cart_items : "is in"
 
     categories {
         bigint id PK
@@ -59,6 +61,14 @@ erDiagram
         timestamptz created_at
     }
 
+    cart_items {
+        bigint user_id PK, FK
+        bigint variant_id PK, FK
+        integer quantity "1 to 10"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     users {
         bigint id PK
         text name
@@ -100,6 +110,8 @@ So `categories ||--o{ products` reads: a product belongs to exactly one category
 | `product_images.product_id` | `products.id` | many to one | Cascade |
 | `product_images (variant_id, product_id)` | `product_variants (id, product_id)` | many to one, optional | Cascade |
 | `refresh_tokens.user_id` | `users.id` | many to one | Cascade |
+| `cart_items.user_id` | `users.id` | many to one | Cascade |
+| `cart_items.variant_id` | `product_variants.id` | many to one | Cascade |
 
 The image to variant key has two columns on purpose: an image cannot point to a variant of a different product. An image with no `variant_id` belongs to the whole product.
 
@@ -112,6 +124,7 @@ The image to variant key has two columns on purpose: an image cannot point to a 
 | `products`, `product_variants` | `specs` and `options` must be JSON objects |
 | `users` | `email` is unique and stored in lower case |
 | `users` | `role` is `customer`, `assistant` or `admin` |
+| `cart_items` | one row per user and variant, `quantity` from 1 to 10 |
 
 Text that customers read is stored twice, in `_en` and `_ar` columns. Image files live in Cloudinary; the table keeps their address and `public_id`.
 
@@ -123,8 +136,9 @@ Text that customers read is stored twice, in `_en` and `_ar` columns. Image file
 |---|---|
 | `catalog` | `categories`, `products`, `product_variants`, `product_images` |
 | `users` | `users`, `refresh_tokens` |
+| `cart` | `cart_items` |
 
-There is no relation between the two groups yet. Carts and orders will connect users to product variants.
+`cart_items` connects users to product variants. It has no price: the price is read from the variant each time. Orders will store their own copy.
 
 ## Indexes
 
