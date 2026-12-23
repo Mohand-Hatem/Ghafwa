@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -11,6 +12,15 @@ type Config struct {
 	DatabaseURL string
 	LogFormat   string // "json" for production, "text" (default) for development
 	GinMode     string // "release" for production; empty keeps Gin's default (debug)
+
+	JWTSecret  string        // signs the access tokens
+	AccessTTL  time.Duration // how long an access token is valid
+	RefreshTTL time.Duration // how long a refresh token is valid
+
+	// CookieSecure sends the refresh cookie over HTTPS only. Turn it off only in local development.
+	CookieSecure bool
+
+	RedisURL string // optional: without it sign in is not rate limited
 }
 
 // Load reads settings from the environment. A local .env file is optional
@@ -24,6 +34,13 @@ func Load() Config {
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		LogFormat:   getEnv("LOG_FORMAT", "text"),
 		GinMode:     os.Getenv("GIN_MODE"),
+		// No default for the secret, for the same reason as the database URL.
+		JWTSecret:  os.Getenv("JWT_SECRET"),
+		AccessTTL:  getDuration("ACCESS_TTL", 30*time.Minute),
+		RefreshTTL: getDuration("REFRESH_TTL", 7*24*time.Hour),
+		// Anything but "false" keeps it on, so a typo cannot weaken production.
+		CookieSecure: os.Getenv("COOKIE_SECURE") != "false",
+		RedisURL:     os.Getenv("REDIS_URL"),
 	}
 }
 
@@ -32,4 +49,18 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// getDuration reads values like "30m" or "168h". A value that cannot be parsed
+// becomes 0, which the users module rejects at startup.
+func getDuration(key string, fallback time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return 0
+	}
+	return d
 }

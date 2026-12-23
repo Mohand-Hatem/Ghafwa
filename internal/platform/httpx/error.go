@@ -4,9 +4,12 @@ package httpx
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -14,10 +17,14 @@ import (
 
 // Error codes are stable: clients can rely on them. Messages are for people.
 const (
-	CodeBadRequest = "bad_request"
-	CodeValidation = "validation_failed"
-	CodeNotFound   = "not_found"
-	CodeInternal   = "internal_error"
+	CodeBadRequest   = "bad_request"
+	CodeValidation   = "validation_failed"
+	CodeNotFound     = "not_found"
+	CodeUnauthorized = "unauthorized"
+	CodeConflict     = "conflict"
+	CodeForbidden    = "forbidden"
+	CodeRateLimited  = "rate_limited"
+	CodeInternal     = "internal_error"
 )
 
 // ErrorBody is the JSON shape of every error response.
@@ -43,6 +50,25 @@ func BadRequest(c *gin.Context, message string) {
 
 func NotFound(c *gin.Context, message string) {
 	respond(c, http.StatusNotFound, CodeNotFound, message)
+}
+
+func Unauthorized(c *gin.Context, message string) {
+	respond(c, http.StatusUnauthorized, CodeUnauthorized, message)
+}
+
+// Forbidden is for a known user who lacks the right; Unauthorized is for an unknown one.
+func Forbidden(c *gin.Context, message string) {
+	respond(c, http.StatusForbidden, CodeForbidden, message)
+}
+
+func Conflict(c *gin.Context, message string) {
+	respond(c, http.StatusConflict, CodeConflict, message)
+}
+
+// TooManyRequests tells the client how many seconds to wait, rounded up.
+func TooManyRequests(c *gin.Context, wait time.Duration) {
+	c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+	respond(c, http.StatusTooManyRequests, CodeRateLimited, "too many attempts, try again later")
 }
 
 // Internal logs the real error and sends the client a generic 500,
@@ -90,6 +116,8 @@ func describe(failure validator.FieldError) string {
 		return "must be at least " + failure.Param()
 	case "max":
 		return "must be at most " + failure.Param()
+	case "email":
+		return "must be a valid email"
 	default:
 		return "is not valid"
 	}

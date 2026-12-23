@@ -9,13 +9,27 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Mohand-Hatem/ghafwa/internal/modules/users"
 )
 
 type fakePinger struct{}
 
 func (fakePinger) PingContext(context.Context) error { return nil }
+
+func testRouter(t *testing.T) *gin.Engine {
+	t.Helper()
+	router, err := NewRouter(nil, fakePinger{}, slog.New(slog.DiscardHandler), users.Config{
+		JWTSecret: strings.Repeat("s", 32), AccessTTL: time.Minute, RefreshTTL: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return router
+}
 
 // A panic must still leave an access log line with status 500 and the request id.
 // That only works when AccessLog wraps Recovery, which this test pins down.
@@ -50,7 +64,7 @@ func TestNewEngine_AccessLogStillRecordsAPanickingRequest(t *testing.T) {
 
 func TestNewRouter_EveryResponseCarriesARequestID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(nil, fakePinger{}, slog.New(slog.DiscardHandler))
+	router := testRouter(t)
 
 	// Even an unknown route (404) must carry the id, so the client can quote it in a bug report.
 	for _, path := range []string{"/health", "/no/such/route"} {
@@ -66,7 +80,7 @@ func TestNewRouter_EveryResponseCarriesARequestID(t *testing.T) {
 func TestNewRouter_MountsHealthAndModules(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	// No request below reaches the database, so a nil *gorm.DB is enough here.
-	router := NewRouter(nil, fakePinger{}, slog.New(slog.DiscardHandler))
+	router := testRouter(t)
 
 	testCases := []struct {
 		name       string
@@ -92,5 +106,21 @@ func TestNewRouter_MountsHealthAndModules(t *testing.T) {
 				t.Errorf("GET %s: got status %d, want %d", testCase.path, recorder.Code, testCase.wantStatus)
 			}
 		})
+	}
+}
+
+// The rate limit is per IP, so a caller must not be able to choose its own.
+func TestNewEngine_IgnoresForwardedFor(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := newEngine(slog.New(slog.DiscardHandler))
+	router.GET("/ip", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+
+	request := httptest.NewRequest(http.MethodGet, "/ip", nil)
+	request.Header.Set("X-Forwarded-For", "203.0.113.9")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Body.String() != "192.0.2.1" { // the address httptest connects from
+		t.Errorf("got client IP %q, want the connection's address", recorder.Body.String())
 	}
 }

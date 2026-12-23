@@ -11,9 +11,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Mohand-Hatem/ghafwa/internal/app"
+	"github.com/Mohand-Hatem/ghafwa/internal/modules/users"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/config"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/database"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/logging"
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/ratelimit"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/server"
 )
 
@@ -25,6 +27,11 @@ import (
 // @description Backend API for Ghafwa, an online store for mattresses and bedding.
 // @host        localhost:8080
 // @BasePath    /
+//
+// @securityDefinitions.apikey BearerAuth
+// @in                         header
+// @name                       Authorization
+// @description                Type "Bearer " followed by the access token.
 func main() {
 	cfg := config.Load()
 
@@ -44,6 +51,31 @@ func main() {
 		fatal(logger, "get the database handle", err)
 	}
 
+	auth := users.Config{
+		JWTSecret:    cfg.JWTSecret,
+		AccessTTL:    cfg.AccessTTL,
+		RefreshTTL:   cfg.RefreshTTL,
+		CookieSecure: cfg.CookieSecure,
+	}
+	if cfg.RedisURL == "" {
+		logger.Warn("REDIS_URL is not set: sign in is not rate limited")
+	} else {
+		limiter, err := ratelimit.Connect(cfg.RedisURL)
+		if err != nil {
+			fatal(logger, "set up the rate limit", err)
+		}
+		defer func() { _ = limiter.Close() }()
+		if err := limiter.Ping(context.Background()); err != nil {
+			logger.Warn("Redis is unreachable: sign in is not rate limited until it is back", "error", err)
+		}
+		auth.Limiter = limiter
+	}
+
+	router, err := app.NewRouter(db, sqlDB, logger, auth)
+	if err != nil {
+		fatal(logger, "build the router", err)
+	}
+
 	listener, err := net.Listen("tcp", ":"+cfg.Port)
 	if err != nil {
 		fatal(logger, "listen on the port", err)
@@ -53,7 +85,7 @@ func main() {
 	defer stop()
 
 	logger.Info("listening", "addr", listener.Addr().String())
-	runErr := server.Run(ctx, listener, app.NewRouter(db, sqlDB, logger))
+	runErr := server.Run(ctx, listener, router)
 
 	// Close the database only after the server has finished its in-flight requests.
 	if err := sqlDB.Close(); err != nil {

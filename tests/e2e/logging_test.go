@@ -10,7 +10,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Mohand-Hatem/ghafwa/internal/app"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/logging"
 	"github.com/Mohand-Hatem/ghafwa/tests/testdb"
 )
@@ -71,7 +70,8 @@ func TestAMissingProductLogsOnlyTheAccessLine(t *testing.T) {
 		t.Fatalf("get database handle: %v", err)
 	}
 	gin.SetMode(gin.TestMode)
-	router := app.NewRouter(db, sqlDB, logger)
+	router := newRouter(t, db, sqlDB, logger)
+	logs.Reset() // setting up the database may log a slow query, which is not part of the request
 
 	recorder := get(t, router, "/api/v1/products/987654")
 	if recorder.Code != http.StatusNotFound {
