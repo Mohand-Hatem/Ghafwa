@@ -37,11 +37,22 @@ type listProductsQuery struct {
 	CategoryID *int `form:"category_id" binding:"omitempty,min=1"`
 	Page       int  `form:"page,default=1" binding:"min=1,max=100000"`
 	PageSize   int  `form:"page_size,default=20" binding:"min=1,max=100"`
+
+	Search   string `form:"q" binding:"max=100"`
+	Size     string `form:"size" binding:"max=20"`
+	MinPrice *int64 `form:"min_price" binding:"omitempty,min=0"`
+	MaxPrice *int64 `form:"max_price" binding:"omitempty,min=0"`
+	Sort     string `form:"sort" binding:"omitempty,oneof=newest price_asc price_desc"`
 }
 
 func (q listProductsQuery) filter() ProductFilter {
 	return ProductFilter{
 		CategoryID: q.CategoryID,
+		Search:     q.Search,
+		Size:       q.Size,
+		MinPrice:   q.MinPrice,
+		MaxPrice:   q.MaxPrice,
+		Sort:       q.Sort,
 		Limit:      q.PageSize,
 		Offset:     (q.Page - 1) * q.PageSize,
 	}
@@ -54,6 +65,11 @@ func (q listProductsQuery) filter() ProductFilter {
 // @Tags        catalog
 // @Produce     json
 // @Param       category_id query    int false "Only products of this category" minimum(1)
+// @Param       q           query    string false "Words to find, in Arabic or English" maxlength(100)
+// @Param       size        query    string false "Only products available in this size, like 160x200"
+// @Param       min_price   query    int    false "Lowest variant price in piasters" minimum(0)
+// @Param       max_price   query    int    false "Highest variant price in piasters" minimum(0)
+// @Param       sort        query    string false "Order of the results" Enums(newest, price_asc, price_desc)
 // @Param       page        query    int false "Page number"                   minimum(1) maximum(100000) default(1)
 // @Param       page_size   query    int false "Products per page"             minimum(1) maximum(100)    default(20)
 // @Success     200         {object} ProductList

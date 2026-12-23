@@ -14,7 +14,8 @@ erDiagram
 
     categories {
         bigint id PK
-        text name UK
+        text name_en UK
+        text name_ar UK
         text slug UK
         text image_url "optional"
         timestamptz created_at
@@ -23,9 +24,12 @@ erDiagram
     products {
         bigint id PK
         bigint category_id FK
-        text name
-        text description
+        text name_en
+        text name_ar
+        text description_en
+        text description_ar
         jsonb specs "depends on the category"
+        text search_text "generated, normalized names and descriptions"
         boolean is_active
         timestamptz created_at
         timestamptz updated_at
@@ -48,7 +52,9 @@ erDiagram
         bigint product_id FK
         bigint variant_id FK "optional"
         text url
-        text alt_text
+        text alt_text_en
+        text alt_text_ar
+        text public_id "file in Cloudinary, optional"
         integer sort_order
         timestamptz created_at
     }
@@ -107,6 +113,10 @@ The image to variant key has two columns on purpose: an image cannot point to a 
 | `users` | `email` is unique and stored in lower case |
 | `users` | `role` is `customer`, `assistant` or `admin` |
 
+Text that customers read is stored twice, in `_en` and `_ar` columns. Image files live in Cloudinary; the table keeps their address and `public_id`.
+
+`normalize_search()` (migration 5) makes `أ إ آ`, `ة`/`ه`, `ى`/`ي` and English case compare equal. The same function is applied to the search words.
+
 ## Modules and tables
 
 | Module | Tables |
@@ -118,4 +128,4 @@ There is no relation between the two groups yet. Carts and orders will connect u
 
 ## Indexes
 
-Primary keys and unique columns are indexed by PostgreSQL. Added by hand: `products (category_id)`, `product_variants (product_id)`, `product_images (product_id)`, `refresh_tokens (user_id)`.
+Primary keys and unique columns are indexed by PostgreSQL. Added by hand: `products (category_id)`, `product_variants (product_id)`, `product_images (product_id)`, a trigram (GIN) index on `products (search_text)`, `refresh_tokens (user_id)`.

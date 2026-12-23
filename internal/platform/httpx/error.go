@@ -24,6 +24,7 @@ const (
 	CodeConflict     = "conflict"
 	CodeForbidden    = "forbidden"
 	CodeRateLimited  = "rate_limited"
+	CodeUnavailable  = "unavailable"
 	CodeInternal     = "internal_error"
 )
 
@@ -65,6 +66,11 @@ func Conflict(c *gin.Context, message string) {
 	respond(c, http.StatusConflict, CodeConflict, message)
 }
 
+// Unavailable is for a feature that is switched off or a service that is down.
+func Unavailable(c *gin.Context, message string) {
+	respond(c, http.StatusServiceUnavailable, CodeUnavailable, message)
+}
+
 // TooManyRequests tells the client how many seconds to wait, rounded up.
 func TooManyRequests(c *gin.Context, wait time.Duration) {
 	c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
@@ -97,6 +103,11 @@ func Validation(c *gin.Context, err error) {
 	for _, failure := range invalid {
 		fields = append(fields, FieldError{Field: snakeCase(failure.Field()), Message: describe(failure)})
 	}
+	InvalidFields(c, fields)
+}
+
+// InvalidFields answers 400 for rules checked in code rather than by binding tags.
+func InvalidFields(c *gin.Context, fields []FieldError) {
 	c.JSON(http.StatusBadRequest, ErrorBody{Error: ErrorDetail{
 		Code:    CodeValidation,
 		Message: "invalid request",

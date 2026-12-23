@@ -13,10 +13,14 @@ var ErrNotFound = errors.New("not found")
 
 // ListProducts returns one page of active products and the total number of matches.
 func (s *store) ListProducts(ctx context.Context, filter ProductFilter) ([]Product, int, error) {
-	query := s.db.WithContext(ctx).Model(&Product{}).Where("is_active = ?", true)
+	query := s.db.WithContext(ctx).Model(&Product{})
+	if !filter.IncludeHidden {
+		query = query.Where("is_active = ?", true)
+	}
 	if filter.CategoryID != nil {
 		query = query.Where("category_id = ?", *filter.CategoryID)
 	}
+	query = applyVariantFilter(applySearch(query, filter.Search), filter)
 
 	// GORM documents Session as the safe way to reuse one query twice (Count, then Find).
 	// The tests also pass without it, so this is a precaution, not a proven fix.
@@ -27,7 +31,11 @@ func (s *store) ListProducts(ctx context.Context, filter ProductFilter) ([]Produ
 
 	// make (not a nil slice) so an empty page is encoded as [] and not null.
 	products := make([]Product, 0)
-	page := s.withRelations(query.Session(&gorm.Session{})).Order("id").Limit(filter.Limit).Offset(filter.Offset)
+	load := s.withRelations
+	if filter.IncludeHidden {
+		load = withAllRelations
+	}
+	page := applySort(load(query.Session(&gorm.Session{})), filter).Limit(filter.Limit).Offset(filter.Offset)
 	if err := page.Find(&products).Error; err != nil {
 		return nil, 0, fmt.Errorf("list products: %w", err)
 	}
@@ -63,4 +71,11 @@ func (s *store) withRelations(query *gorm.DB) *gorm.DB {
 				Where("(variant_id IS NULL OR variant_id IN (?))", activeVariantIDs).
 				Order("sort_order, id")
 		})
+}
+
+// withAllRelations also loads inactive variants and their images, for the admin.
+func withAllRelations(query *gorm.DB) *gorm.DB {
+	return query.
+		Preload("Variants", func(db *gorm.DB) *gorm.DB { return db.Order("id") }).
+		Preload("Images", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
 }

@@ -11,7 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Mohand-Hatem/ghafwa/internal/app"
+	"github.com/Mohand-Hatem/ghafwa/internal/modules/catalog"
 	"github.com/Mohand-Hatem/ghafwa/internal/modules/users"
+	"github.com/Mohand-Hatem/ghafwa/internal/platform/cloudinary"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/config"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/database"
 	"github.com/Mohand-Hatem/ghafwa/internal/platform/logging"
@@ -71,7 +73,18 @@ func main() {
 		auth.Limiter = limiter
 	}
 
-	router, err := app.NewRouter(db, sqlDB, logger, auth)
+	var images catalog.ImageStorage
+	if cfg.CloudinaryURL == "" {
+		logger.Warn("CLOUDINARY_URL is not set: image upload is off")
+	} else {
+		storage, err := cloudinary.New(cfg.CloudinaryURL)
+		if err != nil {
+			fatal(logger, "set up image upload", err)
+		}
+		images = storage
+	}
+
+	router, err := app.NewRouter(db, sqlDB, logger, auth, images)
 	if err != nil {
 		fatal(logger, "build the router", err)
 	}

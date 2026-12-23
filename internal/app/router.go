@@ -34,7 +34,7 @@ func newEngine(logger *slog.Logger) *gin.Engine {
 // NewRouter serves the health check at /health, the API docs at /swagger/index.html,
 // and every module under /api/v1.
 // To add a module, create it here and call its RegisterRoutes on the api group.
-func NewRouter(db *gorm.DB, pinger server.Pinger, logger *slog.Logger, auth users.Config) (*gin.Engine, error) {
+func NewRouter(db *gorm.DB, pinger server.Pinger, logger *slog.Logger, auth users.Config, images catalog.ImageStorage) (*gin.Engine, error) {
 	accounts, err := users.New(db, auth)
 	if err != nil {
 		return nil, err
@@ -46,8 +46,13 @@ func NewRouter(db *gorm.DB, pinger server.Pinger, logger *slog.Logger, auth user
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	api := router.Group("/api/v1")
-	catalog.New(db).RegisterRoutes(api)
+	shop := catalog.New(db, images)
+	shop.RegisterRoutes(api)
 	accounts.RegisterRoutes(api)
+
+	// The guards are chosen here, so modules do not import each other.
+	shop.RegisterAdminRoutes(api.Group("/admin", accounts.RequireAuth(), accounts.RequireRole(users.RoleAdmin)))
+	shop.RegisterStaffRoutes(api.Group("/admin", accounts.RequireAuth(), accounts.RequireRole(users.RoleAdmin, users.RoleAssistant)))
 
 	return router, nil
 }

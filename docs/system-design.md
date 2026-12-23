@@ -26,15 +26,16 @@ flowchart LR
     api -->|SQL| pg
     cli -->|SQL| pg
     api -->|count attempts| redis
-    api -.-> cloud
+    api -->|upload and delete images| cloud
     api -.-> pay
 
     classDef planned stroke-dasharray: 5 5
-    class web,cloud,pay planned
+    class web,pay planned
 ```
 
 - PostgreSQL is required. The server does not start without it.
 - Redis is optional. Without it sign in still works, with no rate limit.
+- Cloudinary is optional. Without it everything works except image upload.
 
 ## 2. Inside the application
 
@@ -48,7 +49,8 @@ flowchart TB
     router --> users
 
     subgraph catalog["catalog module"]
-        ch["handler"] --> cs["store"]
+        ch["public handlers"] --> cs["store"]
+        ah["admin handler"] --> as["service"] --> cs
     end
 
     subgraph users["users module"]
@@ -58,10 +60,11 @@ flowchart TB
     cs --> pg[("PostgreSQL")]
     ust --> pg
     health -->|ping| pg
+    as --> cloud["Cloudinary"]
     uh --> rl["platform/ratelimit"] --> redis[("Redis")]
 ```
 
-A module has a `service` only when it has business rules ([ADR 0002](adr/0002-service-layer-when-needed.md)). The catalog only reads, so its handler calls the store.
+A module has a `service` only when it has business rules ([ADR 0002](adr/0002-service-layer-when-needed.md)). In the catalog, public reads go from the handler to the store, and changes go through the service.
 
 ## 3. Sign in
 
@@ -114,7 +117,7 @@ sequenceDiagram
     end
 ```
 
-No database query is needed to check the token. `RequireRole` is used only on routes limited to some roles; no route needs it yet.
+No database query is needed to check the token. `RequireRole` guards `/api/v1/admin`: most of it for admins, and listing products and changing price and stock for assistants too.
 
 ## 5. Renewing the access token
 
@@ -130,6 +133,19 @@ flowchart TB
 ```
 
 The reasoning is in [ADR 0003](adr/0003-jwt-access-token-and-refresh-cookie.md).
+
+## 6. Uploading an image
+
+```mermaid
+flowchart TB
+    start["POST /admin/products/{id}/images"] --> check{"5 MB or less, JPEG, PNG or WebP, both alt texts?"}
+    check -->|no| bad["400"]
+    check -->|yes| target{"product and variant exist?"}
+    target -->|no| missing["error"]
+    target -->|yes| up["upload to Cloudinary"] --> save{"saved in PostgreSQL?"}
+    save -->|yes| ok["201"]
+    save -->|no| undo["delete the uploaded file"] --> fail["error"]
+```
 
 ## Not designed yet
 

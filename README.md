@@ -6,10 +6,11 @@
 
 | Done | Not built yet |
 |---|---|
-| Catalog: categories, products with variants and images, category filter, pagination | Creating and editing products, search |
-| Accounts: register, sign in, refresh, sign out, roles, `/me` | Password reset, email verification |
-| Input validation, one error format, request ids, structured logs, rate limit on sign in | Cart, orders, payments, shipping |
-| Swagger docs, unit and end-to-end tests | CI, deployment |
+| Bilingual catalog (English and Arabic) with search, filters, sorting and pagination | Password reset, email verification |
+| Admin: manage categories, products, variants, stock, prices and images | Cart, orders, payments, shipping |
+| Accounts: register, sign in, refresh, sign out, roles, `/me` | CI, deployment |
+| Input validation, one error format, request ids, structured logs, rate limit on sign in | |
+| Swagger docs, unit and end-to-end tests | |
 
 ## Tech stack
 
@@ -17,7 +18,9 @@
 |---|---|
 | Go, Gin | Language and HTTP server |
 | PostgreSQL, GORM, golang-migrate | Data, data access, SQL migrations |
+| pg_trgm | Search in English and Arabic |
 | Redis (Docker) | Rate limit counters |
+| Cloudinary | Product images |
 | golang-jwt, bcrypt | Access tokens, password hashing |
 | swaggo | API docs |
 | Air | Restart on change during development |
@@ -31,7 +34,7 @@ A modular monolith: each business area is one module under `internal/modules`, s
 - [Database schema and relations](docs/database.md)
 - [Testing](docs/testing.md)
 - [Requirements](docs/requirements.md) (Arabic)
-- Decisions: [modular monolith](docs/adr/0001-modular-monolith.md), [when to add a service layer](docs/adr/0002-service-layer-when-needed.md), [authentication](docs/adr/0003-jwt-access-token-and-refresh-cookie.md)
+- Decisions: [modular monolith](docs/adr/0001-modular-monolith.md), [when to add a service layer](docs/adr/0002-service-layer-when-needed.md), [authentication](docs/adr/0003-jwt-access-token-and-refresh-cookie.md), [catalog data model](docs/adr/0004-catalog-data-model.md)
 
 ## Run it locally
 
@@ -42,7 +45,7 @@ You need Go 1.27, PostgreSQL, the [migrate](https://github.com/golang-migrate/mi
    CREATE USER ghafwa_app WITH PASSWORD 'choose-a-password';
    CREATE DATABASE ghafwa OWNER ghafwa_app;
    ```
-2. Copy `.env.example` to `.env`, then set `DATABASE_URL`, `JWT_SECRET` (`openssl rand -hex 32`) and, for plain `http://localhost`, `COOKIE_SECURE=false`.
+2. Copy `.env.example` to `.env`, then set `DATABASE_URL`, `JWT_SECRET` (`openssl rand -hex 32`) and, for plain `http://localhost`, `COOKIE_SECURE=false`. Set `CLOUDINARY_URL` only if you want to upload images.
 3. Create the tables, and optionally add sample products:
    ```
    migrate -path migrations -database "<DATABASE_URL>" up
@@ -70,13 +73,24 @@ go run ./cmd/createadmin
 |---|---|
 | `GET /health` | Is the server and its database up |
 | `GET /api/v1/categories` | All categories |
-| `GET /api/v1/products` | Products, with `category_id`, `page`, `page_size` |
+| `GET /api/v1/products` | Products, with `q`, `category_id`, `size`, `min_price`, `max_price` (piasters), `sort`, `page`, `page_size` |
 | `GET /api/v1/products/{id}` | One product |
 | `POST /api/v1/auth/register` | New customer account |
 | `POST /api/v1/auth/login` | Sign in |
 | `POST /api/v1/auth/refresh` | New access token, using the refresh cookie |
 | `POST /api/v1/auth/logout` | Sign out |
 | `GET /api/v1/me` | The signed-in user |
+
+Admin routes need an access token. The last two columns say who may call each one.
+
+| Method and path under `/api/v1/admin` | What it does | Admin | Assistant |
+|---|---|---|---|
+| `GET /products` | All products, hidden ones too | yes | yes |
+| `PATCH /variants/{id}/price-stock` | Change price, add or remove stock | yes | yes |
+| `POST /categories`, `PATCH /categories/{id}` | Manage categories | yes | no |
+| `POST /products`, `PATCH /products/{id}` | Manage products | yes | no |
+| `POST /products/{id}/variants`, `PATCH /variants/{id}` | Manage sizes and variants | yes | no |
+| `POST /products/{id}/images`, `DELETE /images/{id}` | Upload and delete images | yes | no |
 
 ## Tests
 

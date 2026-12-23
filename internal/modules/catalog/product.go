@@ -5,23 +5,32 @@ import "time"
 // Product is what customers browse. Its sizes and colors are variants,
 // each with its own SKU, price and stock.
 type Product struct {
-	ID          int              `json:"id"`
-	CategoryID  int              `json:"category_id"`
-	Name        string           `json:"name"`
-	Description string           `json:"description"`
-	Specs       JSONMap          `json:"specs"`
-	IsActive    bool             `json:"-"`
-	CreatedAt   time.Time        `json:"-"`
-	UpdatedAt   time.Time        `json:"-"`
-	Variants    []ProductVariant `json:"variants"`
-	Images      []ProductImage   `json:"images"`
+	ID            int              `json:"id"`
+	CategoryID    int              `json:"category_id"`
+	NameEn        string           `json:"name_en"`
+	NameAr        string           `json:"name_ar"`
+	DescriptionEn string           `json:"description_en"`
+	DescriptionAr string           `json:"description_ar"`
+	Specs         JSONMap          `json:"specs"`
+	IsActive      bool             `json:"-"`
+	CreatedAt     time.Time        `json:"-"`
+	UpdatedAt     time.Time        `json:"-"`
+	Variants      []ProductVariant `json:"variants"`
+	Images        []ProductImage   `json:"images"`
 }
 
 // ProductFilter says which products to read. A nil CategoryID means every category.
 type ProductFilter struct {
 	CategoryID *int
-	Limit      int
-	Offset     int
+	Search     string // words to find in the names and descriptions
+	Size       string
+	MinPrice   *int64 // piasters
+	MaxPrice   *int64
+	Sort       string
+	// IncludeHidden adds inactive products and variants. Only for the admin.
+	IncludeHidden bool
+	Limit         int
+	Offset        int
 }
 
 // ProductList is one page of products, with the total number of matches.
@@ -51,7 +60,9 @@ type ProductImage struct {
 	ProductID int       `json:"-"`
 	VariantID *int      `json:"variant_id"`
 	URL       string    `json:"url"`
-	AltText   string    `json:"alt_text"`
+	AltTextEn string    `json:"alt_text_en"`
+	AltTextAr string    `json:"alt_text_ar"`
+	PublicID  *string   `json:"-"` // the file in the image host
 	SortOrder int       `json:"-"`
 	CreatedAt time.Time `json:"-"`
 }

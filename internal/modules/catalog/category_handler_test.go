@@ -30,9 +30,9 @@ func newCategoryTestRouter(store categoryLister) *gin.Engine {
 
 func TestListCategories(t *testing.T) {
 	router := newCategoryTestRouter(fakeCategoryLister{categories: []Category{
-		{ID: 1, Name: "Mattresses", Slug: "mattresses"},
-		{ID: 2, Name: "Pillows", Slug: "pillows"},
-		{ID: 3, Name: "Bed Sheets", Slug: "bed-sheets"},
+		{ID: 1, NameEn: "Mattresses", NameAr: "Mattresses", Slug: "mattresses"},
+		{ID: 2, NameEn: "Pillows", NameAr: "Pillows", Slug: "pillows"},
+		{ID: 3, NameEn: "Bed Sheets", NameAr: "Bed Sheets", Slug: "bed-sheets"},
 	}})
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/categories", nil)
